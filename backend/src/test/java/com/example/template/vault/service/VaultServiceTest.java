@@ -303,7 +303,7 @@ class VaultServiceTest {
         order.verify(envelopeEncryption).deleteKey(resource);
         order.verify(secretRepository).deleteAllByVaultId(id);
         order.verify(folderRepository).deleteAllByVaultId(id);
-        order.verify(accessGrantRepository).deleteAllByResource(ResourceType.VAULT, id);
+        order.verify(accessControl).revokeAll(resource);
         order.verify(vaultRepository).deleteById(id);
     }
 

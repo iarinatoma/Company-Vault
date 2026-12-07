@@ -31,6 +31,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import com.example.template.access.model.GroupAccessGrant;
+import com.example.template.access.repository.GroupAccessGrantRepository;
+import com.example.template.group.service.GroupMembership;
+import java.util.Set;
 import java.util.List;
 
 @ExtendWith(MockitoExtension.class)
@@ -39,6 +43,12 @@ class AccessControlTest {
 
     @Mock
     private AccessGrantRepository accessGrantRepository;
+
+    @Mock
+    private GroupAccessGrantRepository groupAccessGrantRepository;
+
+    @Mock
+    private GroupMembership groupMembership;
 
     @InjectMocks
     private AccessControl accessControl;
@@ -230,6 +240,94 @@ class AccessControlTest {
             assertThat(accessControl.resourceIdsOf(principal(Role.AUDITOR), ResourceType.VAULT, READ))
                     .isEmpty();
             verify(accessGrantRepository, never()).findAllByUserIdAndResourceType(any(), any());
+        }
+    }
+
+
+    @Nested
+    @DisplayName("groups")
+    class Groups {
+
+        private static final UUID GROUP_ID = UUID.randomUUID();
+
+        private static GroupAccessGrant groupGrant(UUID resourceId, AccessLevel level) {
+            var grant = new GroupAccessGrant();
+            grant.setGroupId(GROUP_ID);
+            grant.setResourceType(ResourceType.VAULT);
+            grant.setResourceId(resourceId);
+            grant.setAccessLevel(level);
+            return grant;
+        }
+
+        private void inGroupWith(AccessLevel level) {
+            when(groupMembership.groupIdsOf(USER_ID)).thenReturn(Set.of(GROUP_ID));
+            when(groupAccessGrantRepository.findAllByGroupIdInAndResourceTypeAndResourceId(
+                            Set.of(GROUP_ID), VAULT.type(), VAULT.id()))
+                    .thenReturn(List.of(groupGrant(VAULT.id(), level)));
+        }
+
+        @Test
+        @DisplayName("a group grant alone gives its level")
+        void onlyGroupGrant_givesGroupLevel() {
+            noStoredGrant();
+            inGroupWith(READ);
+
+            assertThat(accessControl.levelOf(principal(Role.MEMBER), VAULT)).isEqualTo(READ);
+        }
+
+        @Test
+        @DisplayName("the higher of own grant and group grant wins — group higher")
+        void groupHigherThanOwn_groupWins() {
+            storedGrant(READ);
+            inGroupWith(WRITE);
+
+            assertThat(accessControl.levelOf(principal(Role.MEMBER), VAULT)).isEqualTo(WRITE);
+        }
+
+        @Test
+        @DisplayName("the higher of own grant and group grant wins — own higher")
+        void ownHigherThanGroup_ownWins() {
+            storedGrant(MANAGE);
+            inGroupWith(READ);
+
+            assertThat(accessControl.levelOf(principal(Role.MEMBER), VAULT)).isEqualTo(MANAGE);
+        }
+
+        @Test
+        @DisplayName("an auditor gets nothing, not even through a group")
+        void auditorInGroup_isNoAccess() {
+            assertThat(accessControl.levelOf(principal(Role.AUDITOR), VAULT)).isEqualTo(NO_ACCESS);
+            verify(groupMembership, never()).groupIdsOf(any());
+        }
+
+        @Test
+        @DisplayName("vaults reached through a group are listed, filtered by the minimum level")
+        void resourceIdsOf_includesGroupGrants() {
+            UUID readable = UUID.randomUUID();
+            UUID writable = UUID.randomUUID();
+            when(accessGrantRepository.findAllByUserIdAndResourceType(USER_ID, ResourceType.VAULT))
+                    .thenReturn(List.of());
+            when(groupMembership.groupIdsOf(USER_ID)).thenReturn(Set.of(GROUP_ID));
+            when(groupAccessGrantRepository.findAllByGroupIdInAndResourceType(Set.of(GROUP_ID), ResourceType.VAULT))
+                    .thenReturn(List.of(groupGrant(readable, READ), groupGrant(writable, WRITE)));
+
+            assertThat(accessControl.resourceIdsOf(principal(Role.MEMBER), ResourceType.VAULT, WRITE))
+                    .containsExactly(writable);
+        }
+
+        @Test
+        @DisplayName("granting a group stores a new group grant")
+        void grantToGroup_new_isSaved() {
+            when(groupAccessGrantRepository.findByGroupIdAndResourceTypeAndResourceId(
+                            GROUP_ID, VAULT.type(), VAULT.id()))
+                    .thenReturn(Optional.empty());
+
+            accessControl.grantToGroup(GROUP_ID, VAULT, WRITE);
+
+            var saved = ArgumentCaptor.forClass(GroupAccessGrant.class);
+            verify(groupAccessGrantRepository).save(saved.capture());
+            assertThat(saved.getValue().getGroupId()).isEqualTo(GROUP_ID);
+            assertThat(saved.getValue().getAccessLevel()).isEqualTo(WRITE);
         }
     }
 }
