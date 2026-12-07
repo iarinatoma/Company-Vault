@@ -22,7 +22,7 @@ public final class TestUsers {
     public static final UUID AUTH_LOCKED_USER_ID = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000003");
     public static final String AUTH_LOCKED_USER_EMAIL = "auth-locked@test.local";
 
-        // datasets/share-links.yml
+    // datasets/share-links.yml
     public static final UUID SHARE_MANAGER_ID = UUID.fromString("c1c1c1c1-0000-0000-0000-000000000001");
     public static final String SHARE_MANAGER_EMAIL = "share-manager@test.local";
     public static final UUID SHARE_READER_ID = UUID.fromString("c1c1c1c1-0000-0000-0000-000000000002");
