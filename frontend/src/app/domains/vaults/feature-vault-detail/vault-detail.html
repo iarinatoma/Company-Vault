@@ -122,9 +122,75 @@
             >Add member</button>
           </form>
         }
-        
+
+        <div class="border-t border-slate-200 px-6 pt-4">
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500" i18n="@@vaultDetail.groups">Groups</h3>
+        </div>
+        <ul class="divide-y divide-slate-200">
+          @for (group of store.groups(); track group.groupId) {
+            <li class="flex items-center justify-between gap-4 px-6 py-3">
+              <span class="truncate text-sm text-slate-900">{{ group.name }}</span>
+              <div class="flex shrink-0 items-center gap-2">
+                <select
+                  class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+                  [value]="group.accessLevel"
+                  [disabled]="store.saving() || vault.archived"
+                  (change)="changeGroupLevel(group, $event)"
+                  [attr.aria-label]="group.name"
+                >
+                  @for (level of grantableLevels; track level) {
+                    <option [value]="level" [selected]="level === group.accessLevel">{{ level }}</option>
+                  }
+                </select>
+                <button
+                  type="button"
+                  class="text-sm font-medium text-red-600 hover:text-red-500"
+                  (click)="openRemoveGroup(group)"
+                  i18n="@@vaultDetail.removeGroup"
+                >Remove</button>
+              </div>
+            </li>
+          } @empty {
+            <li class="px-6 py-3 text-sm text-slate-500" i18n="@@vaultDetail.noGroups">No group has access yet.</li>
+          }
+        </ul>
+
+        @if (!vault.archived && store.addableGroups().length > 0) {
+          <form class="flex flex-wrap items-center gap-2 border-t border-slate-200 px-6 py-4" (submit)="$event.preventDefault(); addGroup()">
+            <label for="group-pick" class="sr-only" i18n="@@vaultDetail.groupPick">Group</label>
+            <select
+              id="group-pick"
+              class="min-w-48 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+              [value]="newGroupId()"
+              (change)="newGroupId.set($any($event.target).value)"
+            >
+              <option value="" i18n="@@vaultDetail.groupChoose">Choose a group…</option>
+              @for (option of store.addableGroups(); track option.id) {
+                <option [value]="option.id">{{ option.name }}</option>
+              }
+            </select>
+            <label for="group-level" class="sr-only" i18n="@@vaultDetail.groupLevel">Access level</label>
+            <select
+              id="group-level"
+              class="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+              [value]="newGroupLevel()"
+              (change)="newGroupLevel.set($any($event.target).value)"
+            >
+              @for (level of grantableLevels; track level) {
+                <option [value]="level">{{ level }}</option>
+              }
+            </select>
+            <button
+              type="submit"
+              class="rounded-md bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+              [disabled]="store.saving() || newGroupId() === ''"
+              i18n="@@vaultDetail.addGroup"
+            >Add group</button>
+          </form>
+        }
+
         @if (store.saveError(); as message) {
-          @if (removing() === null) {
+          @if (removing() === null && removingGroup() === null) {
             <p class="mx-6 mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ message }}</p>
           }
         }
@@ -145,6 +211,22 @@
   >
     <p class="text-sm text-slate-600">
       {{ member.email }} <ng-container i18n="@@vaultDetail.removeBody">loses access to this vault immediately.</ng-container>
+    </p>
+  </app-confirm-dialog>
+}
+
+@if (removingGroup(); as group) {
+  <app-confirm-dialog
+    [heading]="removeGroupHeading"
+    [confirmLabel]="removeLabel"
+    [cancelLabel]="cancelLabel"
+    [busy]="store.saving()"
+    [error]="store.saveError()"
+    (confirmed)="confirmRemoveGroup()"
+    (closed)="removingGroup.set(null)"
+  >
+    <p class="text-sm text-slate-600">
+      {{ group.name }} <ng-container i18n="@@vaultDetail.removeGroupBody">loses access to this vault immediately. Members who also have their own access keep it.</ng-container>
     </p>
   </app-confirm-dialog>
 }

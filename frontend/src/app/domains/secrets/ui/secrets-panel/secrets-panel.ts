@@ -16,6 +16,7 @@ import { MoveSecretDialog } from '@app/secrets/ui/move-secret-dialog/move-secret
 import { SecretForm } from '@app/secrets/ui/secret-form/secret-form';
 import { SecretValue } from '@app/secrets/ui/secret-value/secret-value';
 import { ShareLinkDialog } from '@app/share/ui/share-link-dialog/share-link-dialog';
+import { FolderAccessDialog } from '@app/vaults/ui/folder-access-dialog/folder-access-dialog';
 import { secretTypeLabel, toSecretType } from '@app/secrets/util/secret-fields';
 
 /**
@@ -26,7 +27,7 @@ import { secretTypeLabel, toSecretType } from '@app/secrets/util/secret-fields';
  */
 @Component({
   selector: 'app-secrets-panel',
-  imports: [DatePipe, ConfirmDialog, SecretForm, MoveSecretDialog, SecretValue, ShareLinkDialog],
+  imports: [DatePipe, ConfirmDialog, SecretForm, MoveSecretDialog, SecretValue, ShareLinkDialog, FolderAccessDialog],
   providers: [SecretsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './secrets-panel.html',
