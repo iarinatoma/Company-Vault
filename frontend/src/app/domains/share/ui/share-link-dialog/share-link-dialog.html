@@ -1,0 +1,130 @@
+<dialog
+  #dialog
+  class="m-auto w-full max-w-lg rounded-xl bg-white p-6 shadow-xl backdrop:bg-slate-900/40"
+  aria-labelledby="share-link-title"
+  (cancel)="$event.preventDefault(); closed.emit()"
+>
+  <h2 id="share-link-title" class="text-lg font-semibold" i18n="@@shareDialog.title">Share with a one-time link</h2>
+  <p class="mt-1 text-sm text-slate-600">
+    <strong class="text-slate-900">{{ secret().name }}</strong>
+  </p>
+  <p class="mt-2 text-sm text-slate-600" i18n="@@shareDialog.intro">Anyone with the link can open this secret without an account, until it expires or all its views are used.</p>
+
+  @if (store.createdUrl(); as url) {
+    <div class="mt-4 space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3">
+      <label for="share-link-url" class="block text-sm font-medium text-slate-700" i18n="@@shareDialog.linkLabel">Your link</label>
+      <div class="flex gap-2">
+        <input
+          id="share-link-url"
+          type="text"
+          readonly
+          class="block w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-800"
+          [value]="url"
+        />
+        <button
+          type="button"
+          class="shrink-0 rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+          (click)="copy(url)"
+          i18n="@@shareDialog.copy"
+        >Copy link</button>
+      </div>
+      <p class="text-xs text-amber-800" i18n="@@shareDialog.onceWarning">Copy the link now: it is shown only this once. Send it only through a channel you trust.</p>
+      <button
+        type="button"
+        class="text-xs font-medium text-indigo-600 hover:text-indigo-500"
+        (click)="store.forgetCreated()"
+        i18n="@@shareDialog.another"
+      >Create another link</button>
+    </div>
+  } @else {
+    <form class="mt-4 grid grid-cols-2 gap-3" novalidate (submit)="$event.preventDefault(); create()">
+      <div>
+        <label for="share-link-expiry" class="block text-sm font-medium text-slate-700" i18n="@@shareDialog.expiry">Valid for</label>
+        <select
+          id="share-link-expiry"
+          class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          (change)="onExpiryChange($event)"
+        >
+          @for (option of expiryChoices; track option.minutes) {
+            <option [value]="option.minutes" [selected]="option.minutes === expiresInMinutes()">{{ option.label }}</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label for="share-link-views" class="block text-sm font-medium text-slate-700" i18n="@@shareDialog.views">Number of views</label>
+        <select
+          id="share-link-views"
+          class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          (change)="onViewsChange($event)"
+        >
+          @for (views of viewChoices; track views) {
+            <option [value]="views" [selected]="views === maxViews()">{{ views }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-span-2 flex justify-end">
+        <button
+          type="submit"
+          class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+          [disabled]="store.saving() || store.loading()"
+          i18n="@@shareDialog.create"
+        >Create link</button>
+      </div>
+    </form>
+  }
+
+  @if (clipboard.notice(); as notice) {
+    <p class="mt-3 rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800" role="status">{{ notice }}</p>
+  }
+
+  @if (store.error(); as message) {
+    <p class="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ message }}</p>
+  }
+
+  <h3 class="mt-6 text-xs font-semibold uppercase tracking-wide text-slate-500" i18n="@@shareDialog.existing">Links of this secret</h3>
+  @if (store.links().length === 0) {
+    <p class="mt-2 text-sm text-slate-500" i18n="@@shareDialog.none">No links yet.</p>
+  } @else {
+    <ul class="mt-2 divide-y divide-slate-200 rounded-md border border-slate-200">
+      @for (link of store.links(); track link.id) {
+        <li class="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+          <div class="min-w-0 space-y-1">
+            <span
+              class="inline-block rounded px-2 py-0.5 font-medium"
+              [class]="link.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'"
+            >
+              @if (link.active) {
+                <ng-container i18n="@@shareDialog.active">Active</ng-container>
+              } @else {
+                <ng-container i18n="@@shareDialog.inactive">Expired or used up</ng-container>
+              }
+            </span>
+            <p class="text-slate-600">
+              {{ link.viewCount }}/{{ link.maxViews }} <ng-container i18n="@@shareDialog.viewsUsed">views used</ng-container>
+              · <ng-container i18n="@@shareDialog.until">valid until</ng-container> {{ link.expiresAt | date: 'short' }}
+            </p>
+            <p class="text-slate-400">
+              <ng-container i18n="@@shareDialog.created">Created</ng-container> {{ link.createdAt | date: 'short' }}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="shrink-0 font-medium text-red-600 hover:text-red-500 disabled:opacity-60"
+            [disabled]="store.saving()"
+            (click)="revoke(link.id)"
+            i18n="@@shareDialog.revoke"
+          >Revoke</button>
+        </li>
+      }
+    </ul>
+  }
+
+  <div class="mt-6 flex justify-end">
+    <button
+      type="button"
+      class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+      (click)="closed.emit()"
+      i18n="@@shareDialog.close"
+    >Close</button>
+  </div>
+</dialog>

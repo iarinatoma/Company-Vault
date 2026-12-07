@@ -27,6 +27,12 @@ export const routes: Routes = [
       import('@app/account/feature-reset-password/reset-password').then((m) => m.ResetPassword),
   },
   {
+    // a one-time share link opens for anyone holding it, signed in or not
+    path: 'share',
+    loadComponent: () =>
+      import('@app/share/feature-open-share-link/open-share-link').then((m) => m.OpenShareLink),
+  },
+  {
     path: 'home',
     canActivate: [authGuard],
     loadChildren: () => import('@app/home/home.routes').then((m) => m.homeRoutes),
