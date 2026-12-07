@@ -81,7 +81,8 @@ export class SecretsPanel implements OnInit {
   protected readonly folderDialogMode = signal<'create' | 'rename' | null>(null);
   protected readonly folderNameInput = signal('');
   protected readonly deletingFolder = signal<Folder | null>(null);
-
+  /** The folder whose access dialog is open (MANAGE only). */
+  protected readonly accessFolder = signal<Folder | null>(null);
   protected readonly deleteHeading = $localize`:@@secrets.deleteTitle:Delete secret?`;
   protected readonly deleteLabel = $localize`:@@secrets.confirmDelete:Delete`;
   protected readonly deleteFolderHeading = $localize`:@@folders.deleteTitle:Delete folder?`;
