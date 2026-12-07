@@ -38,4 +38,11 @@ public record CreateSecretRequest(
             @Nullable Instant expiresAt) {
         this(name, value, folderId, description, tags, expiresAt, null, null);
     }
+
+    /** Never prints the value or the fields — e.g. when a framework logs the request at DEBUG. */
+    @Override
+    public String toString() {
+        return "CreateSecretRequest[name=" + name + ", value=***, folderId=" + folderId + ", type=" + type
+                + ", expiresAt=" + expiresAt + ", fields=" + (fields == null ? "null" : "***") + "]";
+    }
 }
