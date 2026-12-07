@@ -15,6 +15,7 @@ import {
 import { MoveSecretDialog } from '@app/secrets/ui/move-secret-dialog/move-secret-dialog';
 import { SecretForm } from '@app/secrets/ui/secret-form/secret-form';
 import { SecretValue } from '@app/secrets/ui/secret-value/secret-value';
+import { ShareLinkDialog } from '@app/share/ui/share-link-dialog/share-link-dialog';
 import { secretTypeLabel, toSecretType } from '@app/secrets/util/secret-fields';
 
 /**
@@ -25,7 +26,7 @@ import { secretTypeLabel, toSecretType } from '@app/secrets/util/secret-fields';
  */
 @Component({
   selector: 'app-secrets-panel',
-  imports: [DatePipe, ConfirmDialog, SecretForm, MoveSecretDialog, SecretValue],
+  imports: [DatePipe, ConfirmDialog, SecretForm, MoveSecretDialog, SecretValue, ShareLinkDialog],
   providers: [SecretsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './secrets-panel.html',
@@ -73,6 +74,8 @@ export class SecretsPanel implements OnInit {
   protected readonly editFields = signal<SecretFields | null>(null);
   protected readonly moving = signal<Secret | null>(null);
   protected readonly deleting = signal<Secret | null>(null);
+  /** The secret whose one-time share links are open in the share dialog. */
+  protected readonly sharing = signal<Secret | null>(null);
 
   protected readonly folderDialogMode = signal<'create' | 'rename' | null>(null);
   protected readonly folderNameInput = signal('');
