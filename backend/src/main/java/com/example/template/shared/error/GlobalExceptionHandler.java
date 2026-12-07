@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.validation.FieldError;
@@ -87,6 +88,14 @@ public class GlobalExceptionHandler {
     ResponseEntity<ProblemDetail> handleAuthorizationDenied() {
         var problem = problemDetailFactory.create(ErrorCode.FORBIDDEN);
         return ResponseEntity.status(ErrorCode.FORBIDDEN.status()).body(problem);
+    }
+
+        @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ProblemDetail> handleUnreadableBody() {
+        // Malformed JSON is the client's mistake: 400, and nothing is logged — the parser's message
+        // can quote parts of the body, e.g. a password or a secret value.
+        var problem = problemDetailFactory.create(ErrorCode.VALIDATION_FAILED);
+        return ResponseEntity.status(ErrorCode.VALIDATION_FAILED.status()).body(problem);
     }
 
     @ExceptionHandler(Exception.class)
