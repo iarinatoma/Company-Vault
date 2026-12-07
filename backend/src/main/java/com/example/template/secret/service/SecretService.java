@@ -37,6 +37,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Secrets of a vault. Who may do what is decided per secret (spec 4.4: inheritance vault → folder →
+ * secret with override): a user first needs to be able to enter the vault ({@link
+ * AccessControl#requireEntry}), then the level on the secret itself counts — READ to see and reveal,
+ * WRITE to edit, MANAGE to delete — and WRITE on the folder (or the vault root) where a secret goes.
+ * Encryption stays per vault: every secret of a vault uses the vault's data key.
+ */
 @Service
 public class SecretService {
 
@@ -81,25 +88,33 @@ public class SecretService {
             @Nullable String tag,
             @Nullable UUID folderId,
             boolean rootOnly) {
-        requireAccess(principal, vaultId, AccessLevel.READ);
+        accessControl.requireEntry(principal, vaultId);
         String normalizedQuery = normalizeFilter(query);
         String normalizedTag = normalizeFilter(tag);
 
-        var filtered = secretRepository.findAllByVaultIdOrderByNameAsc(vaultId).stream()
+        // Only the secrets the caller may READ — a folder or secret with NO_ACCESS for them stays hidden.
+        var visible = secretRepository.findAllByVaultIdOrderByNameAsc(vaultId).stream()
                 .filter(secret -> matchesFolder(secret, folderId, rootOnly))
                 .filter(secret -> matchesQuery(secret, normalizedQuery))
                 .filter(secret -> matchesTag(secret, normalizedTag))
+                .map(secret -> new Visible(secret, levelOn(principal, secret.requireId())))
+                .filter(item -> item.level().includes(AccessLevel.READ))
                 .toList();
 
-        var emails = emailsOf(filtered);
-        return filtered.stream().map(secret -> toResponse(secret, emails)).toList();
+        var emails = emailsOf(visible.stream().map(Visible::secret).toList());
+        return visible.stream().map(item -> toResponse(item.secret(), item.level(), emails)).toList();
     }
+
+    /** A secret together with the caller's level on it. */
+    private record Visible(Secret secret, AccessLevel level) {}
 
     /** Decrypts one value on explicit request ("reveal", spec 4.3) — the event the audit log will record. */
     @Transactional(readOnly = true)
     public SecretValueResponse reveal(AuthPrincipal principal, UUID vaultId, UUID secretId) {
-        var vault = requireAccess(principal, vaultId, AccessLevel.READ);
+        accessControl.requireEntry(principal, vaultId);
         var secret = find(vaultId, secretId);
+        accessControl.require(principal, secretRef(secretId), AccessLevel.READ);
+        var vault = vaultRef(vaultId);
         log.info("Secret {} in vault {} revealed by {}", secretId, vaultId, principal.userId());
         String value = envelopeEncryption.decrypt(vault, secret.getEncryptedValue());
         return new SecretValueResponse(value, decryptFields(vault, secret));
@@ -107,8 +122,11 @@ public class SecretService {
 
     @Transactional
     public SecretResponse create(AuthPrincipal principal, UUID vaultId, CreateSecretRequest request) {
-        var vault = requireWritable(principal, vaultId, AccessLevel.WRITE);
+        accessControl.requireEntry(principal, vaultId);
         validateFolderBelongsToVault(vaultId, request.folderId());
+        requireAt(principal, vaultId, request.folderId(), AccessLevel.WRITE);
+        requireNotArchived(vaultId);
+        var vault = vaultRef(vaultId);
         envelopeEncryption.ensureKey(vault);
 
         var secret = new Secret();
@@ -128,16 +146,22 @@ public class SecretService {
         secret = secretRepository.save(secret);
 
         log.info("Secret {} created in vault {} by {}", secret.requireId(), vaultId, principal.userId());
-        return toResponse(secret, emailsOf(List.of(secret)));
+        return toResponse(secret, levelOn(principal, secret.requireId()), emailsOf(List.of(secret)));
     }
 
     /** Updates metadata and, if {@code value} is non-blank, re-encrypts the new value. */
     @Transactional
     public SecretResponse update(
             AuthPrincipal principal, UUID vaultId, UUID secretId, UpdateSecretRequest request) {
-        var vault = requireWritable(principal, vaultId, AccessLevel.WRITE);
-        validateFolderBelongsToVault(vaultId, request.folderId());
+        accessControl.requireEntry(principal, vaultId);
         var secret = find(vaultId, secretId);
+        accessControl.require(principal, secretRef(secretId), AccessLevel.WRITE);
+        requireNotArchived(vaultId);
+        validateFolderBelongsToVault(vaultId, request.folderId());
+        var vault = vaultRef(vaultId);
+        if (!Objects.equals(secret.getFolderId(), request.folderId())) {
+            requireAt(principal, vaultId, request.folderId(), AccessLevel.WRITE);
+        }
 
         secret.setName(request.name().strip());
         secret.setFolderId(request.folderId());
@@ -161,14 +185,15 @@ public class SecretService {
         secret = secretRepository.saveAndFlush(secret);
 
         log.info("Secret {} in vault {} updated by {}", secretId, vaultId, principal.userId());
-        return toResponse(secret, emailsOf(List.of(secret)));
+        return toResponse(secret, levelOn(principal, secretId), emailsOf(List.of(secret)));
     }
 
     /**
      * Moves a secret:
-     * - Same vault (folder to folder / root): folders share the vault's DEK, so only folderId changes (no re-encryption).
-     * - Different vault: requires MANAGE on source vault and WRITE on target vault; decrypts with the old vault's DEK
-     *   and re-encrypts with the target vault's DEK.
+     * - Same vault (folder to folder / root): needs WRITE on the secret and on where it goes. Folders share the
+     *   vault's DEK, so only folderId changes (no re-encryption).
+     * - Different vault: needs MANAGE on the secret (it leaves the vault) and WRITE on where it goes; decrypts with
+     *   the old vault's DEK and re-encrypts with the target vault's DEK.
      */
     @Transactional
     public SecretResponse move(
@@ -176,9 +201,12 @@ public class SecretService {
         UUID destinationVaultId = request.targetVaultId() != null ? request.targetVaultId() : sourceVaultId;
         boolean crossVault = !destinationVaultId.equals(sourceVaultId);
 
+        accessControl.requireEntry(principal, sourceVaultId);
         if (!crossVault) {
-            requireWritable(principal, sourceVaultId, AccessLevel.WRITE);
+            accessControl.require(principal, secretRef(secretId), AccessLevel.WRITE);
+            requireNotArchived(sourceVaultId);
             validateFolderBelongsToVault(sourceVaultId, request.targetFolderId());
+            requireAt(principal, sourceVaultId, request.targetFolderId(), AccessLevel.WRITE);
             var secret = find(sourceVaultId, secretId);
             secret.setFolderId(request.targetFolderId());
             secret.setUpdatedBy(principal.userId());
@@ -189,13 +217,17 @@ public class SecretService {
                     request.targetFolderId(),
                     sourceVaultId,
                     principal.userId());
-            return toResponse(secret, emailsOf(List.of(secret)));
+            return toResponse(secret, levelOn(principal, secretId), emailsOf(List.of(secret)));
         }
 
-        // Cross-vault move: removing from source vault requires MANAGE; adding to target vault requires WRITE.
-        var sourceVaultRef = requireWritable(principal, sourceVaultId, AccessLevel.MANAGE);
-        var targetVaultRef = requireWritable(principal, destinationVaultId, AccessLevel.WRITE);
+        // Cross-vault move: leaving the source vault needs MANAGE on the secret; arriving needs WRITE where it goes.
+        accessControl.require(principal, secretRef(secretId), AccessLevel.MANAGE);
+        requireNotArchived(sourceVaultId);
         validateFolderBelongsToVault(destinationVaultId, request.targetFolderId());
+        requireAt(principal, destinationVaultId, request.targetFolderId(), AccessLevel.WRITE);
+        requireNotArchived(destinationVaultId);
+        var sourceVaultRef = vaultRef(sourceVaultId);
+        var targetVaultRef = vaultRef(destinationVaultId);
 
         var secret = find(sourceVaultId, secretId);
         String plainValue = envelopeEncryption.decrypt(sourceVaultRef, secret.getEncryptedValue());
@@ -220,15 +252,18 @@ public class SecretService {
                 destinationVaultId,
                 request.targetFolderId(),
                 principal.userId());
-        return toResponse(secret, emailsOf(List.of(secret)));
+        return toResponse(secret, levelOn(principal, secretId), emailsOf(List.of(secret)));
     }
 
-    /** Deleting needs MANAGE (spec 3: "Manage (share/delete)"). */
+    /** Deleting needs MANAGE on the secret (spec 3: "Manage (share/delete)"). */
     @Transactional
     public void delete(AuthPrincipal principal, UUID vaultId, UUID secretId) {
-        requireWritable(principal, vaultId, AccessLevel.MANAGE);
-        accessControl.revokeAll(new ResourceRef(ResourceType.SECRET, secretId));
-        secretRepository.delete(find(vaultId, secretId));
+        accessControl.requireEntry(principal, vaultId);
+        var secret = find(vaultId, secretId);
+        accessControl.require(principal, secretRef(secretId), AccessLevel.MANAGE);
+        requireNotArchived(vaultId);
+        accessControl.revokeAll(secretRef(secretId));
+        secretRepository.delete(secret);
         log.info("Secret {} in vault {} deleted by {}", secretId, vaultId, principal.userId());
     }
 
@@ -334,15 +369,27 @@ public class SecretService {
         return value == null || value.isBlank() ? null : value.strip();
     }
 
-    /** The access check comes first: without a grant the answer is 403, whether the vault exists or not. */
-    private ResourceRef requireAccess(AuthPrincipal principal, UUID vaultId, AccessLevel level) {
-        var vault = new ResourceRef(ResourceType.VAULT, vaultId);
-        accessControl.require(principal, vault, level);
-        return vault;
+    private static ResourceRef vaultRef(UUID vaultId) {
+        return new ResourceRef(ResourceType.VAULT, vaultId);
     }
 
-    private ResourceRef requireWritable(AuthPrincipal principal, UUID vaultId, AccessLevel level) {
-        var vault = requireAccess(principal, vaultId, level);
+    private static ResourceRef secretRef(UUID secretId) {
+        return new ResourceRef(ResourceType.SECRET, secretId);
+    }
+
+    /** The caller's effective level on one secret (inherited from its folder and vault unless overridden). */
+    private AccessLevel levelOn(AuthPrincipal principal, UUID secretId) {
+        return accessControl.levelOf(principal, secretRef(secretId));
+    }
+
+    /** The level needed where a secret goes: its folder, or the vault itself for secrets outside any folder. */
+    private void requireAt(AuthPrincipal principal, UUID vaultId, @Nullable UUID folderId, AccessLevel level) {
+        var target = folderId != null ? new ResourceRef(ResourceType.FOLDER, folderId) : vaultRef(vaultId);
+        accessControl.require(principal, target, level);
+    }
+
+    /** An archived vault is read-only (and an unknown one is not found). */
+    private void requireNotArchived(UUID vaultId) {
         boolean archived = vaultRepository
                 .findById(vaultId)
                 .map(Vault::isArchived)
@@ -350,7 +397,6 @@ public class SecretService {
         if (archived) {
             throw new ApiException(ErrorCode.VAULT_ARCHIVED);
         }
-        return vault;
     }
 
     private Secret find(UUID vaultId, UUID secretId) {
@@ -373,7 +419,7 @@ public class SecretService {
         return userId == null ? null : emails.get(userId);
     }
 
-    private static SecretResponse toResponse(Secret secret, Map<UUID, String> emails) {
+    private static SecretResponse toResponse(Secret secret, AccessLevel level, Map<UUID, String> emails) {
         return new SecretResponse(
                 secret.requireId(),
                 secret.getVaultId(),
@@ -386,6 +432,7 @@ public class SecretService {
                 emailOf(emails, secret.getCreatedBy()),
                 emailOf(emails, secret.getUpdatedBy()),
                 Objects.requireNonNull(secret.getCreatedAt()),
-                Objects.requireNonNull(secret.getUpdatedAt()));
+                Objects.requireNonNull(secret.getUpdatedAt()),
+                level);
     }
 }

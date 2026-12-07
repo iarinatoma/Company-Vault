@@ -7,6 +7,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 
 import com.example.template.access.service.AccessControl;
 import com.example.template.folder.dto.CreateFolderRequest;
@@ -36,6 +38,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.junit.jupiter.api.BeforeEach;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("FolderService")
@@ -62,6 +65,13 @@ class FolderServiceTest {
 
     @InjectMocks
     private FolderService service;
+
+
+    /** By default the caller may do everything on folders; single tests take rights away. */
+    @BeforeEach
+    void allowEverything() {
+        lenient().when(accessControl.levelOf(any(), any())).thenReturn(AccessLevel.MANAGE);
+    }
 
     private static Folder storedFolder(String name) {
         var folder = new Folder();
@@ -94,7 +104,7 @@ class FolderServiceTest {
 
         var folders = service.list(USER, VAULT_ID);
 
-        verify(accessControl).require(USER, VAULT, AccessLevel.READ);
+        verify(accessControl).requireEntry(USER, VAULT_ID);
         assertThat(folders).singleElement().satisfies(item -> {
             assertThat(item.name()).isEqualTo("Production");
             assertThat(item.secretCount()).isEqualTo(3L);
@@ -169,7 +179,7 @@ class FolderServiceTest {
 
         service.delete(USER, VAULT_ID, folder.requireId());
 
-        verify(accessControl).require(USER, VAULT, AccessLevel.MANAGE);
+        verify(accessControl).require(USER, new ResourceRef(ResourceType.FOLDER, folder.requireId()), AccessLevel.MANAGE);
         verify(secretRepository).clearFolderId(VAULT_ID, folder.requireId());
         verify(folderRepository).delete(folder);
     }
@@ -177,8 +187,10 @@ class FolderServiceTest {
     @Test
     @DisplayName("a writer cannot delete a folder")
     void delete_withoutManage_isForbidden() {
-        denied(AccessLevel.MANAGE);
-
+        doThrow(new ApiException(ErrorCode.FORBIDDEN))
+                .when(accessControl)
+                .require(eq(USER), any(ResourceRef.class), eq(AccessLevel.MANAGE));
+                
         assertThatThrownBy(() -> service.delete(USER, VAULT_ID, UUID.randomUUID()))
                 .extracting(FolderServiceTest::codeOf)
                 .isEqualTo(ErrorCode.FORBIDDEN);

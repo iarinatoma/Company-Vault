@@ -20,6 +20,7 @@ import com.example.template.secret.model.Secret;
 import com.example.template.secret.model.SecretType;
 import com.example.template.secret.repository.SecretRepository;
 import com.example.template.shared.security.AuthPrincipal;
+import com.example.template.shared.security.AccessLevel;
 import com.example.template.shared.security.ResourceRef;
 import com.example.template.shared.security.ResourceType;
 import com.example.template.shared.security.Role;
@@ -92,6 +93,7 @@ class SecretTypesTest {
             return ciphertext.substring(prefix.length());
         });
         lenient().when(vaultRepository.findById(any(UUID.class))).thenReturn(Optional.of(new Vault()));
+        lenient().when(accessControl.levelOf(any(), any())).thenReturn(AccessLevel.MANAGE);
     }
 
     private static String encryptedFor(ResourceRef vault, String plaintext) {

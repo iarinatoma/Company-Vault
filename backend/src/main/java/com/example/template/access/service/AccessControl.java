@@ -143,6 +143,36 @@ public class AccessControl {
         }
     }
 
+
+    /**
+     * May the caller open the vault at all? Yes with READ on the vault itself, or with an explicit
+     * grant of at least READ (own or through a group) on one of its folders or secrets — e.g. a
+     * contractor who was given just one folder (spec 4.4). What they then see is decided per item.
+     */
+    @Transactional(readOnly = true)
+    public boolean canEnter(AuthPrincipal principal, UUID vaultId) {
+        if (levelOf(principal, new ResourceRef(ResourceType.VAULT, vaultId)).includes(AccessLevel.READ)) {
+            return true;
+        }
+        if (principal.role() == Role.AUDITOR) {
+            return false;
+        }
+        var groupIds = groupMembership.groupIdsOf(principal.userId());
+        return insideOf(vaultId).stream()
+                .anyMatch(resource -> grantedOn(principal.userId(), groupIds, resource)
+                        .map(level -> level.includes(AccessLevel.READ))
+                        .orElse(false));
+    }
+
+    /** Throws FORBIDDEN unless {@link #canEnter} — the first check of every secret and folder operation. */
+    @Transactional(readOnly = true)
+    public void requireEntry(AuthPrincipal principal, UUID vaultId) {
+        if (!canEnter(principal, vaultId)) {
+            log.warn("Access denied: user {} cannot enter vault {}", principal.userId(), vaultId);
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
+    }    
+
     /**
      * The ids of all resources of one type the caller can reach with at least {@code minimum} —
      * their own grants and their groups' grants. An auditor gets none.

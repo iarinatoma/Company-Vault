@@ -12,6 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import com.example.template.integration.support.GroupApiClient;
+import com.example.template.integration.support.SecretApiClient;
 
 /**
  * No {@code @Nested} groups here on purpose: database-rider resolves {@code @DataSet} via
@@ -26,12 +27,14 @@ class VaultMemberControllerIT extends AbstractIntegrationTest {
     private AuthApiClient authApi;
     private VaultApiClient vaultApi;
     private GroupApiClient groupApi;
+    private SecretApiClient secretApi;
 
     @BeforeEach
     void setUp() {
         authApi = new AuthApiClient(restTemplate);
         vaultApi = new VaultApiClient(restTemplate);
         groupApi = new GroupApiClient(restTemplate);
+        secretApi = new SecretApiClient(restTemplate);
     }
 
     private String tokenFor(String email) {
@@ -220,5 +223,62 @@ class VaultMemberControllerIT extends AbstractIntegrationTest {
         vaultApi.removeMember(manager, VAULT, TestUsers.MEMBERS_COLLEAGUE_ID.toString());
 
         assertThat(bodyOf(vaultApi.folderMembers(manager, VAULT, folderId)).size()).isEqualTo(0);
+    
     }
+
+
+    @Test
+    @DisplayName("NO_ACCESS on a folder hides the folder and its secrets from someone who can read the vault")
+    void folderNoAccess_hidesFolderAndItsSecrets() {
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+        String folderId = newFolder("Produktion");
+        String hiddenId = bodyOf(secretApi.createIn(manager, VAULT, folderId, "Prod DB", "p4ss")).get("id").asString();
+        secretApi.create(manager, VAULT, "Wi-Fi", "guest");
+        vaultApi.addMember(manager, VAULT, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "READ");
+        vaultApi.addFolderMember(manager, VAULT, folderId, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "NO_ACCESS");
+        String colleague = tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL);
+
+        var secrets = bodyOf(secretApi.list(colleague, VAULT));
+        assertThat(secrets.size()).isEqualTo(1);
+        assertThat(secrets.get(0).get("name").asString()).isEqualTo("Wi-Fi");
+        assertThat(bodyOf(vaultApi.folders(colleague, VAULT)).size()).isEqualTo(0);
+        assertThat(secretApi.reveal(colleague, VAULT, hiddenId).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("READ on a folder overrides WRITE on the vault: the secret is visible but cannot be edited")
+    void folderReadOverride_blocksEditingInsideOnly() {
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+        String folderId = newFolder("Billing");
+        String insideId = bodyOf(secretApi.createIn(manager, VAULT, folderId, "Stripe", "sk")).get("id").asString();
+        String outsideId = bodyOf(secretApi.create(manager, VAULT, "Printer", "1234")).get("id").asString();
+        vaultApi.addMember(manager, VAULT, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "WRITE");
+        vaultApi.addFolderMember(manager, VAULT, folderId, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "READ");
+        String colleague = tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL);
+
+        assertThat(secretApi.reveal(colleague, VAULT, insideId).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(secretApi.update(colleague, VAULT, insideId, "Stripe", "new").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(secretApi.update(colleague, VAULT, outsideId, "Printer", "5678").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    @DisplayName("access to one folder only lets a contractor into the vault, where they see just that folder")
+    void folderOnlyAccess_seesOnlyThatFolder() {
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+        String folderId = newFolder("Contractor");
+        secretApi.createIn(manager, VAULT, folderId, "Staging key", "abc");
+        secretApi.create(manager, VAULT, "Root secret", "xyz");
+        newFolder("Internal");
+        vaultApi.addFolderMember(manager, VAULT, folderId, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "READ");
+        String colleague = tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL);
+
+        var secrets = bodyOf(secretApi.list(colleague, VAULT));
+        assertThat(secrets.size()).isEqualTo(1);
+        assertThat(secrets.get(0).get("name").asString()).isEqualTo("Staging key");
+        var folders = bodyOf(vaultApi.folders(colleague, VAULT));
+        assertThat(folders.size()).isEqualTo(1);
+        assertThat(folders.get(0).get("name").asString()).isEqualTo("Contractor");
+    }    
 }

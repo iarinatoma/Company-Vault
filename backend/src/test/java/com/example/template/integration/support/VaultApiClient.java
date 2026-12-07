@@ -116,6 +116,10 @@ public class VaultApiClient {
         return "/api/v1/vaults/" + vaultId + "/folders/" + folderId + "/members";
     }
 
+    public ResponseEntity<JsonNode> folders(@Nullable String accessToken, String vaultId) {
+        return exchange(HttpMethod.GET, "/api/v1/vaults/" + vaultId + "/folders", accessToken, null);
+    }
+
     private ResponseEntity<JsonNode> exchange(
             HttpMethod method, String path, @Nullable String accessToken, @Nullable Map<String, @Nullable Object> body) {
         var headers = new HttpHeaders();
