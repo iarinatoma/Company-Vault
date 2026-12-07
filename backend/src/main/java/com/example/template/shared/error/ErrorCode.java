@@ -28,6 +28,8 @@ public enum ErrorCode {
     EMAIL_ALREADY_IN_USE(HttpStatus.CONFLICT, "Email is already in use"),
     CANNOT_MODIFY_OWN_ACCOUNT(HttpStatus.CONFLICT, "You cannot change your own role or delete your own account"),
     CONCURRENT_MODIFICATION(HttpStatus.CONFLICT, "The resource was modified concurrently — reload and retry"),
+    SHARE_LINK_NOT_FOUND(HttpStatus.NOT_FOUND, "Share link not found"),
+    SHARE_LINK_INVALID(HttpStatus.NOT_FOUND, "This link is invalid, expired or already used"),
     RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
 

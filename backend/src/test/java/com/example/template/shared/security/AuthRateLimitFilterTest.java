@@ -96,6 +96,17 @@ class AuthRateLimitFilterTest {
     }
 
     @Test
+    @DisplayName("also limits opening a one-time share link, the other anonymous entry point")
+    void shareLinkRedeem_isLimited() throws Exception {
+        for (int i = 0; i < CAPACITY; i++) {
+            assertThat(post("/api/v1/share-links/redeem", CLIENT_IP).passedThrough()).isTrue();
+        }
+
+        assertThat(post("/api/v1/share-links/redeem", CLIENT_IP).response().getStatus())
+                .isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+    }
+
+    @Test
     @DisplayName("counts each endpoint separately: exhausting login does not block register")
     void bucketsArePerEndpoint() throws Exception {
         for (int i = 0; i <= CAPACITY; i++) {

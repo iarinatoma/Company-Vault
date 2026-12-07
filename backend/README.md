@@ -155,6 +155,19 @@ knows the vault's ciphertexts.
 at least one character set must be on; every chosen set appears at least once. The password is
 only in the response body: it is never stored or logged.
 
+### One-time share links
+
+Someone with MANAGE on the vault creates a link for one secret with
+`POST /api/v1/vaults/{vaultId}/secrets/{secretId}/share-links` and `{ "expiresInMinutes", "maxViews" }`
+(5 minutes to 7 days, 1 to 10 views). The response holds a 256-bit random token exactly once;
+only its SHA-256 hash is stored. Anyone holding the token opens the link without an account via
+`POST /api/v1/share-links/redeem` with `{ "token" }` in the body (never in the URL; the frontend
+keeps it in the URL fragment, which browsers do not send to the server). Each opening uses up one
+view in a single SQL statement, so parallel requests cannot exceed the limit; unknown, expired,
+used-up and revoked links all answer `404 SHARE_LINK_INVALID`. The redeem endpoint is
+rate-limited like the login. Links are listed (never with their token) and revoked under the same
+path, deleted together with their secret, and cleaned up every hour once they can no longer open.
+
 ## Commands
 
 ```bash

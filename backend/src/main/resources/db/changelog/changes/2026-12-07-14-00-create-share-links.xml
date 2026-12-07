@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- One-time share links for a secret (spec 4.4), limited in time and in views. Only the
+         SHA-256 hash of the random token is stored; the token itself is shown once to the
+         person who creates the link. Deleting the secret deletes its links (ON DELETE CASCADE). -->
+    <changeSet id="2026-12-07-14-00-create-share-links" author="mihai-dreghiciu">
+        <createTable tableName="share_links">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="secret_id" type="uuid">
+                <constraints nullable="false"
+                             foreignKeyName="fk_share_links_secret"
+                             references="secrets(id)"
+                             deleteCascade="true"/>
+            </column>
+            <column name="token_hash" type="varchar(64)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uq_share_links_token_hash"/>
+            </column>
+            <column name="expires_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="max_views" type="int">
+                <constraints nullable="false"/>
+            </column>
+            <column name="view_count" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="uuid"/>
+        </createTable>
+
+        <createIndex tableName="share_links" indexName="ix_share_links_secret">
+            <column name="secret_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>
