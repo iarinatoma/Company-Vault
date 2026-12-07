@@ -100,6 +100,22 @@ public class VaultApiClient {
         return exchange(HttpMethod.DELETE, "/api/v1/vaults/" + vaultId + "/members/groups/" + groupId, accessToken, null);
     }
 
+    public ResponseEntity<JsonNode> folderMembers(@Nullable String accessToken, String vaultId, String folderId) {
+        return exchange(HttpMethod.GET, folderMembersPath(vaultId, folderId), accessToken, null);
+    }
+
+    public ResponseEntity<JsonNode> addFolderMember(
+            @Nullable String accessToken, String vaultId, String folderId, String email, String accessLevel) {
+        var body = new HashMap<String, @Nullable Object>();
+        body.put("email", email);
+        body.put("accessLevel", accessLevel);
+        return exchange(HttpMethod.POST, folderMembersPath(vaultId, folderId), accessToken, body);
+    }
+
+    private static String folderMembersPath(String vaultId, String folderId) {
+        return "/api/v1/vaults/" + vaultId + "/folders/" + folderId + "/members";
+    }
+
     private ResponseEntity<JsonNode> exchange(
             HttpMethod method, String path, @Nullable String accessToken, @Nullable Map<String, @Nullable Object> body) {
         var headers = new HttpHeaders();

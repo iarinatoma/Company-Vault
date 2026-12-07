@@ -151,4 +151,60 @@ class VaultMemberControllerIT extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
+
+
+    private String newFolder(String name) {
+        return bodyOf(vaultApi.createFolder(tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL), VAULT, name))
+                .get("id")
+                .asString();
+    }
+
+    @Test
+    @DisplayName("the vault manager inherits MANAGE on a folder and gives a colleague access to it")
+    void folderAccess_vaultManagerGrantsColleague() {
+        String folderId = newFolder("Produktion");
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+
+        var added = vaultApi.addFolderMember(manager, VAULT, folderId, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "READ");
+
+        assertThat(added.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var members = bodyOf(vaultApi.folderMembers(manager, VAULT, folderId));
+        assertThat(members.size()).isEqualTo(1);
+        assertThat(members.get(0).get("accessLevel").asString()).isEqualTo("READ");
+    }
+
+    @Test
+    @DisplayName("MANAGE on the folder alone is enough to manage it — but not the vault")
+    void folderAccess_folderManagerManagesOnlyTheFolder() {
+        String folderId = newFolder("Dev");
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+        String colleague = tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL);
+        vaultApi.addFolderMember(manager, VAULT, folderId, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "MANAGE");
+
+        assertThat(vaultApi.folderMembers(colleague, VAULT, folderId).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(vaultApi.members(colleague, VAULT).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("WRITE on the vault is not enough to manage a folder's access")
+    void folderAccess_withOnlyWrite_returns403() {
+        String folderId = newFolder("Ops");
+        vaultApi.addMember(
+                tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL), VAULT, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "WRITE");
+
+        var response = vaultApi.folderMembers(tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL), VAULT, folderId);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("an auditor cannot be given access to a folder")
+    void folderAccess_auditor_returns400() {
+        String folderId = newFolder("Audit");
+
+        var response = vaultApi.addFolderMember(
+                tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL), VAULT, folderId, TestUsers.MEMBERS_AUDITOR_EMAIL, "READ");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }    
 }
