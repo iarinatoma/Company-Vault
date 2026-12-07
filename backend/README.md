@@ -114,6 +114,16 @@ metadata, so the secret list shows it without decrypting anything. Only the expl
 a missing `type` or `fields` keeps the current one. Secrets created before secret types existed
 are `API_KEY` without fields.
 
+### Groups
+
+Administrators manage groups of users (e.g. "Backend Team", "DevOps") under `/api/v1/groups`:
+list, create, rename and delete groups, and add or remove members via
+`/api/v1/groups/{groupId}/members`. Every endpoint answers 403 for anyone but an administrator.
+Group names are unique regardless of case. Deleting a group or a user also deletes the
+memberships; the users themselves stay. Other features read memberships through
+`GroupMembership` (`groupIdsOf(userId)`, `memberIdsOf(groupId)`), and deleting a group publishes
+`GroupDeletedEvent` so they can clean up what they keep for it.
+
 ### Key rotation
 
 **Master key.** Only the wrapped DEKs and the TOTP secrets are encrypted directly with the master
