@@ -25,6 +25,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.example.template.vault.model.VaultType;
+import com.example.template.access.dto.ResourceGroupMember;
+import com.example.template.group.dto.GroupOption;
+import com.example.template.group.service.GroupMembership;
+import com.example.template.vault.dto.VaultGroupMemberResponse;
 
 /**
  * Who may use a vault (spec 3 and 4.4): members with MANAGE add, change and remove members;
@@ -39,12 +43,17 @@ public class VaultMemberService {
     private final VaultRepository vaultRepository;
     private final UserRepository userRepository;
     private final AccessControl accessControl;
+    private final GroupMembership groupMembership;
 
     public VaultMemberService(
-            VaultRepository vaultRepository, UserRepository userRepository, AccessControl accessControl) {
+            VaultRepository vaultRepository,
+            UserRepository userRepository,
+            AccessControl accessControl,
+            GroupMembership groupMembership) {
         this.vaultRepository = vaultRepository;
         this.userRepository = userRepository;
         this.accessControl = accessControl;
+        this.groupMembership = groupMembership;
     }
 
     /** "Who has access to this vault?" — sorted by e-mail. */
@@ -87,6 +96,53 @@ public class VaultMemberService {
         accessControl.revoke(userId, vault);
         log.info("User {} removed from vault {} by {}", userId, vaultId, principal.userId());
     }
+
+
+    /** The groups with access to the vault — sorted by name. */
+    @Transactional(readOnly = true)
+    public List<VaultGroupMemberResponse> listGroups(AuthPrincipal principal, UUID vaultId) {
+        var vault = requireMemberManagement(principal, vaultId);
+        var grants = accessControl.groupMembersOf(vault);
+        Map<UUID, String> names = groupMembership.namesOf(
+                grants.stream().map(ResourceGroupMember::groupId).toList());
+        return grants.stream()
+                .map(grant -> new VaultGroupMemberResponse(
+                        grant.groupId(), names.getOrDefault(grant.groupId(), ""), grant.level()))
+                .sorted(Comparator.comparing(VaultGroupMemberResponse::name))
+                .toList();
+    }
+
+    /** All groups a manager can choose from when sharing the vault. */
+    @Transactional(readOnly = true)
+    public List<GroupOption> groupOptions(AuthPrincipal principal, UUID vaultId) {
+        requireMemberManagement(principal, vaultId);
+        return groupMembership.all();
+    }
+
+    /** Gives a group a level on the vault or changes it; NO_ACCESS removes the group. */
+    @Transactional
+    public VaultGroupMemberResponse setGroupLevel(
+            AuthPrincipal principal, UUID vaultId, UUID groupId, AccessLevel level) {
+        var vault = requireMemberManagement(principal, vaultId);
+        if (!groupMembership.exists(groupId)) {
+            throw new ApiException(ErrorCode.GROUP_NOT_FOUND);
+        }
+        if (level != AccessLevel.NO_ACCESS) {
+            requireShareable(vaultId);
+        }
+        accessControl.grantToGroup(groupId, vault, level);
+        log.info("Group {} set to {} on vault {} by {}", groupId, level, vaultId, principal.userId());
+        var name = groupMembership.namesOf(List.of(groupId)).getOrDefault(groupId, "");
+        return new VaultGroupMemberResponse(groupId, name, level);
+    }
+
+    /** Removes a group from the vault — its members lose what they had through it, immediately. */
+    @Transactional
+    public void removeGroup(AuthPrincipal principal, UUID vaultId, UUID groupId) {
+        var vault = requireMemberManagement(principal, vaultId);
+        accessControl.revokeFromGroup(groupId, vault);
+        log.info("Group {} removed from vault {} by {}", groupId, vaultId, principal.userId());
+    }    
 
     private VaultMemberResponse setLevel(AuthPrincipal principal, ResourceRef vault, User user, AccessLevel level) {
         if (level != AccessLevel.NO_ACCESS) {

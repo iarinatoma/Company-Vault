@@ -9,6 +9,10 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.example.template.group.dto.GroupOption;
+import com.example.template.group.model.UserGroup;
+import java.util.Collection;
+import java.util.Map;
 
 /**
  * Read-only view of group memberships for other features — mainly access control, where a
@@ -44,5 +48,21 @@ public class GroupMembership {
     @Transactional(readOnly = true)
     public boolean exists(UUID groupId) {
         return groupRepository.existsById(groupId);
+    }
+
+
+    /** Every group, sorted by name — for the "add group" picker of a vault or folder. */
+    @Transactional(readOnly = true)
+    public List<GroupOption> all() {
+        return groupRepository.findAllByOrderByNameAsc().stream()
+                .map(group -> new GroupOption(group.requireId(), group.getName()))
+                .toList();
+    }
+
+    /** The names of the given groups, by id; unknown ids are left out. */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> namesOf(Collection<UUID> groupIds) {
+        return groupRepository.findAllById(groupIds).stream()
+                .collect(Collectors.toMap(UserGroup::requireId, UserGroup::getName));
     }
 }

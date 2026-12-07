@@ -85,6 +85,21 @@ public class VaultApiClient {
         return exchange(HttpMethod.POST, "/api/v1/vaults/" + vaultId + "/secrets", accessToken, body);
     }
 
+    public ResponseEntity<JsonNode> groups(@Nullable String accessToken, String vaultId) {
+        return exchange(HttpMethod.GET, "/api/v1/vaults/" + vaultId + "/members/groups", accessToken, null);
+    }
+
+    public ResponseEntity<JsonNode> setGroupLevel(
+            @Nullable String accessToken, String vaultId, String groupId, String accessLevel) {
+        var body = new HashMap<String, @Nullable Object>();
+        body.put("accessLevel", accessLevel);
+        return exchange(HttpMethod.PUT, "/api/v1/vaults/" + vaultId + "/members/groups/" + groupId, accessToken, body);
+    }
+
+    public ResponseEntity<JsonNode> removeGroup(@Nullable String accessToken, String vaultId, String groupId) {
+        return exchange(HttpMethod.DELETE, "/api/v1/vaults/" + vaultId + "/members/groups/" + groupId, accessToken, null);
+    }
+
     private ResponseEntity<JsonNode> exchange(
             HttpMethod method, String path, @Nullable String accessToken, @Nullable Map<String, @Nullable Object> body) {
         var headers = new HttpHeaders();

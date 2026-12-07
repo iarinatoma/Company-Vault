@@ -34,6 +34,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 import com.example.template.vault.model.Vault;
 import com.example.template.vault.model.VaultType;
+import com.example.template.group.service.GroupMembership;
+import java.util.Map;
+import java.util.List;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("VaultMemberService")
@@ -54,6 +57,9 @@ class VaultMemberServiceTest {
 
     @Mock
     private AccessControl accessControl;
+
+    @Mock
+    private GroupMembership groupMembership;
 
     @InjectMocks
     private VaultMemberService service;
@@ -251,5 +257,44 @@ class VaultMemberServiceTest {
         service.remove(MANAGER, VAULT_ID, memberId);
 
         verify(accessControl).revoke(memberId, VAULT);
+    }
+
+
+    @Test
+    @DisplayName("a manager gives a group access to the vault")
+    void setGroupLevel_asManager_grantsGroup() {
+        UUID groupId = UUID.randomUUID();
+        when(groupMembership.exists(groupId)).thenReturn(true);
+        when(groupMembership.namesOf(List.of(groupId))).thenReturn(Map.of(groupId, "Backend Team"));
+
+        var response = service.setGroupLevel(MANAGER, VAULT_ID, groupId, AccessLevel.READ);
+
+        assertThat(response.name()).isEqualTo("Backend Team");
+        verify(accessControl).grantToGroup(groupId, VAULT, AccessLevel.READ);
+    }
+
+    @Test
+    @DisplayName("an unknown group is reported as not found")
+    void setGroupLevel_unknownGroup_isNotFound() {
+        UUID groupId = UUID.randomUUID();
+        when(groupMembership.exists(groupId)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.setGroupLevel(MANAGER, VAULT_ID, groupId, AccessLevel.READ))
+                .extracting(exception -> ((ApiException) exception).errorCode())
+                .isEqualTo(ErrorCode.GROUP_NOT_FOUND);
+        verify(accessControl, never()).grantToGroup(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("a personal vault cannot be shared with a group either")
+    void setGroupLevel_personalVault_isRejected() {
+        UUID groupId = UUID.randomUUID();
+        when(groupMembership.exists(groupId)).thenReturn(true);
+        when(vaultRepository.findById(VAULT_ID)).thenReturn(Optional.of(personalVault()));
+
+        assertThatThrownBy(() -> service.setGroupLevel(MANAGER, VAULT_ID, groupId, AccessLevel.READ))
+                .extracting(exception -> ((ApiException) exception).errorCode())
+                .isEqualTo(ErrorCode.VALIDATION_FAILED);
+        verify(accessControl, never()).grantToGroup(any(), any(), any());
     }
 }

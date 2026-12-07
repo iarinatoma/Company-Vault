@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import com.example.template.integration.support.GroupApiClient;
 
 /**
  * No {@code @Nested} groups here on purpose: database-rider resolves {@code @DataSet} via
@@ -24,11 +25,13 @@ class VaultMemberControllerIT extends AbstractIntegrationTest {
 
     private AuthApiClient authApi;
     private VaultApiClient vaultApi;
+    private GroupApiClient groupApi;
 
     @BeforeEach
     void setUp() {
         authApi = new AuthApiClient(restTemplate);
         vaultApi = new VaultApiClient(restTemplate);
+        groupApi = new GroupApiClient(restTemplate);
     }
 
     private String tokenFor(String email) {
@@ -115,5 +118,37 @@ class VaultMemberControllerIT extends AbstractIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(bodyOf(response).get(0).get("email").asString()).isEqualTo(TestUsers.MEMBERS_MANAGER_EMAIL);
         assertThat(bodyOf(response).get(0).get("accessLevel").asString()).isEqualTo("MANAGE");
+    }
+
+
+    @Test
+    @DisplayName("a group given access lets its members see the vault; removing the group takes it away")
+    void groupAccess_membersOfGroupSeeVault() {
+        String admin = tokenFor(TestUsers.MEMBERS_ADMIN_EMAIL);
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+        String colleague = tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL);
+        String groupId = bodyOf(groupApi.create(admin, "Backend Team", null)).get("id").asString();
+        groupApi.addMember(admin, groupId, TestUsers.MEMBERS_COLLEAGUE_ID.toString());
+
+        var added = vaultApi.setGroupLevel(manager, VAULT, groupId, "READ");
+
+        assertThat(added.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(bodyOf(added).get("name").asString()).isEqualTo("Backend Team");
+        assertThat(bodyOf(vaultApi.get(colleague, VAULT)).get("accessLevel").asString()).isEqualTo("READ");
+        assertThat(bodyOf(vaultApi.groups(manager, VAULT)).size()).isEqualTo(1);
+
+        assertThat(vaultApi.removeGroup(manager, VAULT, groupId).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(vaultApi.get(colleague, VAULT).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("a colleague without MANAGE cannot give a group access")
+    void setGroupLevel_withoutManage_returns403() {
+        String admin = tokenFor(TestUsers.MEMBERS_ADMIN_EMAIL);
+        String groupId = bodyOf(groupApi.create(admin, "Ops", null)).get("id").asString();
+
+        var response = vaultApi.setGroupLevel(tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL), VAULT, groupId, "READ");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 }
