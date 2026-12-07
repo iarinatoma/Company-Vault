@@ -65,6 +65,17 @@ public final class TestUsers {
     public static final UUID MEMBERS_VAULT_ID = UUID.fromString("f5f5f5f5-0000-0000-0000-000000000001");
 
 
+    // datasets/groups.yml
+    public static final UUID GROUPS_ADMIN_ID = UUID.fromString("d1d1d1d1-0000-0000-0000-000000000001");
+    public static final String GROUPS_ADMIN_EMAIL = "groups-admin@test.local";
+    public static final UUID GROUPS_MEMBER_ID = UUID.fromString("d1d1d1d1-0000-0000-0000-000000000002");
+    public static final String GROUPS_MEMBER_EMAIL = "groups-member@test.local";
+    public static final UUID GROUPS_COLLEAGUE_ID = UUID.fromString("d1d1d1d1-0000-0000-0000-000000000003");
+    public static final String GROUPS_COLLEAGUE_EMAIL = "groups-colleague@test.local";
+    /** The seeded group; the member is in it, the colleague is not. */
+    public static final UUID GROUPS_TEAM_ID = UUID.fromString("d2d2d2d2-0000-0000-0000-000000000001");
+
+
     // datasets/secrets.yml
     public static final String SECRETS_WRITER_EMAIL = "secrets-writer@test.local";
     public static final String SECRETS_READER_EMAIL = "secrets-reader@test.local";
