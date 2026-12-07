@@ -23,4 +23,11 @@ public record SecretFields(
                 ? List.of()
                 : customFields.stream().filter(Objects::nonNull).toList();
     }
+
+    /** Never prints username, URL or custom values — they are stored only encrypted. */
+    @Override
+    public String toString() {
+        return "SecretFields[username=" + (username == null ? "null" : "***") + ", url="
+                + (url == null ? "null" : "***") + ", customFields=" + customFields + "]";
+    }
 }

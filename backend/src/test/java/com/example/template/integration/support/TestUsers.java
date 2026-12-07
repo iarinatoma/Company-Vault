@@ -40,6 +40,12 @@ public final class TestUsers {
     public static final UUID USER_B_ID = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000003");
     public static final String USER_B_EMAIL = "users-b@test.local";
 
+    // datasets/no-secrets-in-logs.yml
+    public static final UUID LOGS_USER_ID = UUID.fromString("e1e1e1e1-0000-0000-0000-000000000001");
+    public static final String LOGS_USER_EMAIL = "logs-user@test.local";
+    /** The vault the user holds MANAGE on. */
+    public static final UUID LOGS_VAULT_ID = UUID.fromString("e2e2e2e2-0000-0000-0000-000000000001");
+
     // datasets/access-grants.yml
     public static final UUID ACCESS_WRITER_ID = UUID.fromString("cccccccc-0000-0000-0000-000000000001");
     public static final String ACCESS_WRITER_EMAIL = "access-writer@test.local";
