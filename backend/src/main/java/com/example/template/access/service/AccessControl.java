@@ -24,6 +24,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.example.template.folder.repository.FolderRepository;
+import com.example.template.secret.repository.SecretRepository;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The central permission check for vaults, projects, folders and secrets. Every service method
@@ -46,37 +50,77 @@ public class AccessControl {
     private final AccessGrantRepository accessGrantRepository;
     private final GroupAccessGrantRepository groupAccessGrantRepository;
     private final GroupMembership groupMembership;
+    private final FolderRepository folderRepository;
+    private final SecretRepository secretRepository;
 
     public AccessControl(
             AccessGrantRepository accessGrantRepository,
             GroupAccessGrantRepository groupAccessGrantRepository,
-            GroupMembership groupMembership) {
+            GroupMembership groupMembership,
+            FolderRepository folderRepository,
+            SecretRepository secretRepository) {
         this.accessGrantRepository = accessGrantRepository;
         this.groupAccessGrantRepository = groupAccessGrantRepository;
         this.groupMembership = groupMembership;
+        this.folderRepository = folderRepository;
+        this.secretRepository = secretRepository;
     }
 
-    /** The caller's effective level: the highest of their own grant and their groups' grants. */
+    /**
+     * The caller's effective level on a resource (spec 4.4: inheritance project → folder → secret
+     * with override). Starting at the resource itself and walking up to its vault, the first level
+     * that has any grant for the caller — their own or one of their groups' — decides, even if it
+     * is lower than the one above it (override). On that level the highest of own and group grants
+     * wins. No grant anywhere on the way means NO_ACCESS. An auditor never gets access.
+     */
     @Transactional(readOnly = true)
     public AccessLevel levelOf(AuthPrincipal principal, ResourceRef resource) {
         if (principal.role() == Role.AUDITOR) {
             return AccessLevel.NO_ACCESS;
         }
-        var direct = accessGrantRepository
-                .findByUserIdAndResourceTypeAndResourceId(principal.userId(), resource.type(), resource.id())
-                .map(AccessGrant::getAccessLevel)
-                .orElse(AccessLevel.NO_ACCESS);
         var groupIds = groupMembership.groupIdsOf(principal.userId());
-        if (groupIds.isEmpty()) {
-            return direct;
+        @Nullable ResourceRef current = resource;
+        while (current != null) {
+            var granted = grantedOn(principal.userId(), groupIds, current);
+            if (granted.isPresent()) {
+                return granted.get();
+            }
+            current = parentOf(current);
         }
-        var viaGroups = groupAccessGrantRepository
-                .findAllByGroupIdInAndResourceTypeAndResourceId(groupIds, resource.type(), resource.id())
-                .stream()
-                .map(GroupAccessGrant::getAccessLevel);
-        return Stream.concat(Stream.of(direct), viaGroups)
-                .max(Enum::compareTo)
-                .orElse(AccessLevel.NO_ACCESS);
+        return AccessLevel.NO_ACCESS;
+    }
+
+    /** The highest level the user holds on exactly this resource, own or through a group; empty if none. */
+    private Optional<AccessLevel> grantedOn(UUID userId, Set<UUID> groupIds, ResourceRef resource) {
+        var own = accessGrantRepository
+                .findByUserIdAndResourceTypeAndResourceId(userId, resource.type(), resource.id())
+                .map(AccessGrant::getAccessLevel)
+                .stream();
+        Stream<AccessLevel> viaGroups = groupIds.isEmpty()
+                ? Stream.empty()
+                : groupAccessGrantRepository
+                        .findAllByGroupIdInAndResourceTypeAndResourceId(groupIds, resource.type(), resource.id())
+                        .stream()
+                        .map(GroupAccessGrant::getAccessLevel);
+        return Stream.concat(own, viaGroups).max(Enum::compareTo);
+    }
+
+    /** Where a resource sits: a folder in its vault, a secret in its folder or directly in its vault. */
+    private @Nullable ResourceRef parentOf(ResourceRef resource) {
+        return switch (resource.type()) {
+            case FOLDER -> folderRepository.findById(resource.id())
+                    .map(folder -> new ResourceRef(ResourceType.VAULT, folder.getVaultId()))
+                    .orElse(null);
+            case SECRET -> secretRepository.findById(resource.id())
+                    .map(secret -> {
+                        UUID folderId = secret.getFolderId();
+                        return folderId != null
+                                ? new ResourceRef(ResourceType.FOLDER, folderId)
+                                : new ResourceRef(ResourceType.VAULT, secret.getVaultId());
+                    })
+                    .orElse(null);
+            case VAULT, PROJECT -> null;
+        };
     }
 
     /** {@link #levelOf} as a response for the frontend. */
@@ -140,7 +184,7 @@ public class AccessControl {
     /** Sets a user's level on a resource, replacing any previous one; NO_ACCESS removes the grant. */
     @Transactional
     public void grant(UUID userId, ResourceRef resource, AccessLevel level) {
-        if (level == AccessLevel.NO_ACCESS) {
+        if (level == AccessLevel.NO_ACCESS && resource.type() == ResourceType.VAULT) {
             revoke(userId, resource);
             return;
         }
@@ -166,7 +210,7 @@ public class AccessControl {
     /** Sets a group's level on a resource, replacing any previous one; NO_ACCESS removes the grant. */
     @Transactional
     public void grantToGroup(UUID groupId, ResourceRef resource, AccessLevel level) {
-        if (level == AccessLevel.NO_ACCESS) {
+        if (level == AccessLevel.NO_ACCESS && resource.type() == ResourceType.VAULT) {
             revokeFromGroup(groupId, resource);
             return;
         }
