@@ -170,5 +170,27 @@ override them with environment variables or a git-ignored `.env` / `.env-prod` f
 (`spring.config.import`). A committed real secret is an incident, not a cleanup.
 
 
+### No secret values in logs
+
+Logs contain ids, e-mail addresses and what happened — never a password, secret value, token or key:
+
+- Every record that carries one (requests with passwords or secret values, revealed values,
+  generated passwords, token responses, reset and setup links, the JWT secret and the master keys)
+  prints `***` in its `toString()`, so a framework that logs it at DEBUG cannot leak it.
+- `application.properties` keeps SQL parameter values (`org.hibernate.orm.jdbc.bind` and `extract`
+  off, `spring.jpa.show-sql=false`) and request bodies (`spring.mvc.log-request-details=false`,
+  `org.springframework.web.servlet.mvc.method.annotation` at INFO) out of the logs, even when DEBUG
+  is switched on elsewhere.
+- A malformed JSON body is answered with `400 VALIDATION_FAILED` and is not logged: the parser's
+  message can quote parts of the body.
+- `NoSecretsInLogsIT` runs login, creating, revealing and changing a secret, the password generator
+  and a malformed request with DEBUG logging on, and checks that no plaintext reaches the log.
+
+A new DTO or event with a sensitive component overrides `toString()` the same way and is added to
+`NoSecretsInToStringTest`.
+
+Dreghiciu Mihai-Dan
+
+
 
 Circa Ioan Andrei
