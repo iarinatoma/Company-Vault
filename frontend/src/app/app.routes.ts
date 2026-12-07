@@ -37,6 +37,12 @@ export const routes: Routes = [
     loadChildren: () => import('@app/vaults/vaults.routes').then((m) => m.vaultsRoutes),
   },
   {
+    path: 'groups',
+    canActivate: [roleGuard],
+    data: { roles: ['ADMINISTRATOR'] satisfies Role[] },
+    loadChildren: () => import('@app/groups/groups.routes').then((m) => m.groupsRoutes),
+  },
+  {
     path: 'admin',
     canActivate: [roleGuard],
     data: { roles: ['ADMINISTRATOR'] satisfies Role[] },
