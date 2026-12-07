@@ -22,6 +22,16 @@ public final class TestUsers {
     public static final UUID AUTH_LOCKED_USER_ID = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000003");
     public static final String AUTH_LOCKED_USER_EMAIL = "auth-locked@test.local";
 
+        // datasets/share-links.yml
+    public static final UUID SHARE_MANAGER_ID = UUID.fromString("c1c1c1c1-0000-0000-0000-000000000001");
+    public static final String SHARE_MANAGER_EMAIL = "share-manager@test.local";
+    public static final UUID SHARE_READER_ID = UUID.fromString("c1c1c1c1-0000-0000-0000-000000000002");
+    public static final String SHARE_READER_EMAIL = "share-reader@test.local";
+    public static final UUID SHARE_OUTSIDER_ID = UUID.fromString("c1c1c1c1-0000-0000-0000-000000000003");
+    public static final String SHARE_OUTSIDER_EMAIL = "share-outsider@test.local";
+    /** The vault the manager holds MANAGE and the reader READ on. */
+    public static final UUID SHARE_VAULT_ID = UUID.fromString("c2c2c2c2-0000-0000-0000-000000000001");
+
     // datasets/user-users.yml
     public static final UUID ADMIN_ID = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000001");
     public static final String ADMIN_EMAIL = "users-admin@test.local";
