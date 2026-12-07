@@ -207,4 +207,18 @@ class VaultMemberControllerIT extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }    
+
+    
+    @Test
+    @DisplayName("removing someone from the vault also removes their own access on its folders")
+    void removeFromVault_alsoRemovesFolderAccess() {
+        String folderId = newFolder("Intern");
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+        vaultApi.addMember(manager, VAULT, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "READ");
+        vaultApi.addFolderMember(manager, VAULT, folderId, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "WRITE");
+
+        vaultApi.removeMember(manager, VAULT, TestUsers.MEMBERS_COLLEAGUE_ID.toString());
+
+        assertThat(bodyOf(vaultApi.folderMembers(manager, VAULT, folderId)).size()).isEqualTo(0);
+    }
 }

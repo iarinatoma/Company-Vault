@@ -108,6 +108,7 @@ public class FolderService {
         requireWritable(principal, vaultId, AccessLevel.MANAGE);
         var folder = find(vaultId, folderId);
         secretRepository.clearFolderId(vaultId, folderId);
+        accessControl.revokeAll(new ResourceRef(ResourceType.FOLDER, folderId));
         folderRepository.delete(folder);
         log.info("Folder {} in vault {} deleted by {}", folderId, vaultId, principal.userId());
     }

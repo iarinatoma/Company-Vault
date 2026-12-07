@@ -40,6 +40,7 @@ import com.example.template.folder.model.Folder;
 import com.example.template.folder.repository.FolderRepository;
 import com.example.template.secret.model.Secret;
 import com.example.template.secret.repository.SecretRepository;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AccessControl")
@@ -454,6 +455,24 @@ class AccessControlTest {
             noStoredGrant();
             accessControl.grant(USER_ID, VAULT, NO_ACCESS);
             verify(accessGrantRepository, never()).delete(any());
+        }
+
+        
+        @Test
+        @DisplayName("removing a user from a vault also drops their grants on its folders and secrets")
+        void revokeInside_dropsFolderAndSecretGrants() {
+            var folder = new Folder();
+            ReflectionTestUtils.setField(folder, "id", FOLDER.id());
+            var secret = new Secret();
+            ReflectionTestUtils.setField(secret, "id", SECRET.id());
+            when(folderRepository.findAllByVaultIdOrderByNameAsc(VAULT.id())).thenReturn(List.of(folder));
+            when(secretRepository.findAllByVaultIdOrderByNameAsc(VAULT.id())).thenReturn(List.of(secret));
+            ownGrantOn(FOLDER, WRITE);
+            ownGrantOn(SECRET, READ);
+
+            accessControl.revokeInside(USER_ID, VAULT.id());
+
+            verify(accessGrantRepository, org.mockito.Mockito.times(2)).delete(any(AccessGrant.class));
         }
     }
 }

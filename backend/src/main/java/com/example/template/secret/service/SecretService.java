@@ -227,6 +227,7 @@ public class SecretService {
     @Transactional
     public void delete(AuthPrincipal principal, UUID vaultId, UUID secretId) {
         requireWritable(principal, vaultId, AccessLevel.MANAGE);
+        accessControl.revokeAll(new ResourceRef(ResourceType.SECRET, secretId));
         secretRepository.delete(find(vaultId, secretId));
         log.info("Secret {} in vault {} deleted by {}", secretId, vaultId, principal.userId());
     }

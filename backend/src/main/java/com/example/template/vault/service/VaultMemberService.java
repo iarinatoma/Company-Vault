@@ -94,6 +94,7 @@ public class VaultMemberService {
         var vault = requireMemberManagement(principal, vaultId);
         ensureNotLastManager(vault, userId, AccessLevel.NO_ACCESS);
         accessControl.revoke(userId, vault);
+        accessControl.revokeInside(userId, vaultId);    
         log.info("User {} removed from vault {} by {}", userId, vaultId, principal.userId());
     }
 
@@ -131,6 +132,9 @@ public class VaultMemberService {
             requireShareable(vaultId);
         }
         accessControl.grantToGroup(groupId, vault, level);
+        if (level == AccessLevel.NO_ACCESS) {
+            accessControl.revokeInsideFromGroup(groupId, vaultId);
+        }
         log.info("Group {} set to {} on vault {} by {}", groupId, level, vaultId, principal.userId());
         var name = groupMembership.namesOf(List.of(groupId)).getOrDefault(groupId, "");
         return new VaultGroupMemberResponse(groupId, name, level);
@@ -141,6 +145,7 @@ public class VaultMemberService {
     public void removeGroup(AuthPrincipal principal, UUID vaultId, UUID groupId) {
         var vault = requireMemberManagement(principal, vaultId);
         accessControl.revokeFromGroup(groupId, vault);
+        accessControl.revokeInsideFromGroup(groupId, vaultId);
         log.info("Group {} removed from vault {} by {}", groupId, vaultId, principal.userId());
     }    
 
@@ -153,6 +158,9 @@ public class VaultMemberService {
         }
         ensureNotLastManager(vault, user.requireId(), level);
         accessControl.grant(user.requireId(), vault, level);
+        if (level == AccessLevel.NO_ACCESS) {
+            accessControl.revokeInside(user.requireId(), vault.id());
+        }
         log.info("User {} set to {} on vault {} by {}", user.requireId(), level, vault.id(), principal.userId());
         return new VaultMemberResponse(user.requireId(), user.getEmail(), level);
     }

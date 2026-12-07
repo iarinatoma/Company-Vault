@@ -240,6 +240,37 @@ public class AccessControl {
         groupAccessGrantRepository.deleteAllByResource(resource.type(), resource.id());
     }
 
+
+    /**
+     * "Removed from the vault means removed from everything in it" (spec 4.4: revoke access
+     * immediately): drops the user's own grants on every folder and secret of the vault.
+     */
+    @Transactional
+    public void revokeInside(UUID userId, UUID vaultId) {
+        insideOf(vaultId).forEach(resource -> revoke(userId, resource));
+    }
+
+    /** The same for a group that is removed from the vault. */
+    @Transactional
+    public void revokeInsideFromGroup(UUID groupId, UUID vaultId) {
+        insideOf(vaultId).forEach(resource -> revokeFromGroup(groupId, resource));
+    }
+
+    /** Removes every user and group grant on the folders and secrets of a vault that is being deleted. */
+    @Transactional
+    public void revokeAllInside(UUID vaultId) {
+        insideOf(vaultId).forEach(this::revokeAll);
+    }
+
+    /** Every folder and secret of a vault, as resources. */
+    private List<ResourceRef> insideOf(UUID vaultId) {
+        var folders = folderRepository.findAllByVaultIdOrderByNameAsc(vaultId).stream()
+                .map(folder -> new ResourceRef(ResourceType.FOLDER, folder.requireId()));
+        var secrets = secretRepository.findAllByVaultIdOrderByNameAsc(vaultId).stream()
+                .map(secret -> new ResourceRef(ResourceType.SECRET, secret.requireId()));
+        return Stream.concat(folders, secrets).toList();
+    }    
+
     private static AccessGrant newGrant(UUID userId, ResourceRef resource) {
         var grant = new AccessGrant();
         grant.setUserId(userId);

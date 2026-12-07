@@ -190,6 +190,7 @@ public class VaultService {
         var vault = vaultRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.VAULT_NOT_FOUND));
         requireNotPersonal(vault);
         envelopeEncryption.deleteKey(resource);
+        accessControl.revokeAllInside(id);
         secretRepository.deleteAllByVaultId(id);
         folderRepository.deleteAllByVaultId(id);
         accessControl.revokeAll(resource);
