@@ -12,4 +12,12 @@ import org.jspecify.annotations.Nullable;
 public record UpdateUserRequest(
         @NotBlank @Email @Size(max = 320) String email,
         @NotNull Role role,
-        @StrongPassword @Nullable String password) {}
+        @StrongPassword @Nullable String password) {
+
+    /** Never prints the password. */
+    @Override
+    public String toString() {
+        return "UpdateUserRequest[email=" + email + ", role=" + role + ", password="
+                + (password == null ? "unchanged" : "***") + "]";
+    }
+}

@@ -34,6 +34,12 @@ public record AppSecurityProperties(
                 throw new IllegalArgumentException("app.security.jwt.two-factor-ttl must be <= 5 minutes");
             }
         }
+        /** Never prints the signing secret. */
+        @Override
+        public String toString() {
+            return "Jwt[secret=***, accessTtl=" + accessTtl + ", twoFactorTtl=" + twoFactorTtl + ", clockSkew="
+                    + clockSkew + "]";
+        }
     }
 
     public record RefreshCookie(String path, String sameSite) {
@@ -95,6 +101,11 @@ public record AppSecurityProperties(
 
         public byte[] keyBytes() {
             return Base64.getDecoder().decode(key);
+        }
+        /** Never prints the master key. */
+        @Override
+        public String toString() {
+            return "Encryption[key=***]";
         }
     }
 }
