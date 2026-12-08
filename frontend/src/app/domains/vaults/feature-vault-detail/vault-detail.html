@@ -11,6 +11,12 @@
         <h1 class="text-2xl font-semibold tracking-tight">{{ vault.name }}</h1>
         <span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{{ vault.type }}</span>
         @if (hasAccess(vault.accessLevel, 'MANAGE')) {
+          <button
+            type="button"
+            class="text-sm font-medium text-indigo-600 hover:text-indigo-500"
+            (click)="openVaultAccessOverview()"
+            i18n="@@vaultDetail.whoHasAccess"
+          >Who has access?</button>
           @if (!vault.archived) {
             <button
               type="button"
@@ -285,6 +291,56 @@
     }
   }
 </section>
+
+@if (accessOverviewOpen()) {
+  <dialog
+    open
+    class="m-auto w-full max-w-xl rounded-xl border border-slate-200 bg-white p-6 shadow-xl"
+    aria-labelledby="vault-access-overview-title"
+  >
+    <h2 id="vault-access-overview-title" class="text-lg font-semibold" i18n="@@vaultDetail.accessOverviewTitle">
+      Effective access to this vault
+    </h2>
+    <p class="mt-1 text-xs text-slate-500" i18n="@@vaultDetail.accessOverviewHint">
+      All users with effective access — directly or through a group.
+    </p>
+
+    @if (accessOverviewLoading()) {
+      <p class="mt-4 text-sm text-slate-500">Loading…</p>
+    } @else if (accessOverview(); as overview) {
+      <ul class="mt-4 divide-y divide-slate-200 rounded-md border border-slate-200">
+        @for (u of overview.users; track u.userId) {
+          <li class="flex items-center justify-between gap-3 px-3 py-2.5">
+            <div class="min-w-0">
+              <p class="truncate text-sm font-medium text-slate-900">{{ u.email }}</p>
+              <p class="text-xs text-slate-500">
+                {{ u.viaGroupName ? 'via group ' + u.viaGroupName : 'direct vault member' }}
+              </p>
+            </div>
+            <div class="flex shrink-0 items-center gap-2">
+              <span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{{ u.level }}</span>
+              @if (u.canRevokeDirect) {
+                <button
+                  type="button"
+                  class="rounded-md bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+                  (click)="revokeVaultUserDirect(u)"
+                >Revoke now</button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+
+    <div class="mt-6 flex justify-end">
+      <button
+        type="button"
+        class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+        (click)="accessOverviewOpen.set(false)"
+      >Close</button>
+    </div>
+  </dialog>
+}
 
 @if (removing(); as member) {
   <app-confirm-dialog

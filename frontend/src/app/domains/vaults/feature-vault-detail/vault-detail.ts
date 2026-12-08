@@ -2,9 +2,15 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { email, form, FormField, required, schema, submit } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '@app/home/ui/confirm-dialog/confirm-dialog';
 import { AuthStore } from '@app/shared/auth/data/auth-store';
 import { AccessLevel, hasAccess } from '@app/shared/auth/models/access';
+import {
+  ResourceAccessClient,
+  ResourceAccessOverviewResponse,
+  UserAccessEntry,
+} from '@app/shared/auth/data/resource-access-client';
 import { VaultDetailStore } from '@app/vaults/data/vault-detail-store';
 import { VaultGroupMember, VaultMember } from '@app/vaults/models/vault';
 import { SecretsPanel } from '@app/secrets/ui/secrets-panel/secrets-panel';
@@ -16,7 +22,6 @@ interface MemberFormModel {
   accessLevel: AccessLevel;
 }
 
-/** One vault: its metadata and, for managers and administrators, who has access (spec 4.4). */
 @Component({
   selector: 'app-vault-detail',
   imports: [DatePipe, RouterLink, FormField, ConfirmDialog, SecretsPanel, AccessRequestsPanel],
@@ -24,20 +29,23 @@ interface MemberFormModel {
   templateUrl: './vault-detail.html',
 })
 export class VaultDetail implements OnInit {
-  /** From the route `/vaults/:vaultId` (component input binding). */
   readonly vaultId = input.required<string>();
 
   protected readonly store = inject(VaultDetailStore);
   private readonly user = inject(AuthStore).user;
+  private readonly accessClient = inject(ResourceAccessClient);
+
+  protected readonly accessOverviewOpen = signal(false);
+  protected readonly accessOverview = signal<ResourceAccessOverviewResponse | null>(null);
+  protected readonly accessOverviewLoading = signal(false);
 
   protected readonly isAdmin = computed(() => this.user()?.role === 'ADMINISTRATOR');
-  protected readonly hasAccess = hasAccess;  
+  protected readonly hasAccess = hasAccess;
   protected readonly grantableLevels: readonly AccessLevel[] = ['READ', 'WRITE', 'MANAGE'];
   protected readonly removing = signal<VaultMember | null>(null);
   protected readonly removingGroup = signal<VaultGroupMember | null>(null);
   protected readonly newGroupId = signal('');
   protected readonly newGroupLevel = signal<AccessLevel>('READ');
-  /** Optional last day of access ("YYYY-MM-DD") for a new member or group (spec 4.4: time-limited access). */
   protected readonly newMemberUntil = signal('');
   protected readonly newGroupUntil = signal('');
   protected readonly today = todayAsDateInput();
@@ -72,6 +80,22 @@ export class VaultDetail implements OnInit {
     void this.store.load(this.vaultId(), this.isAdmin()).then(() => this.store.loadGroups());
   }
 
+  protected async openVaultAccessOverview(): Promise<void> {
+    this.accessOverviewOpen.set(true);
+    this.accessOverviewLoading.set(true);
+    try {
+      const data = await firstValueFrom(this.accessClient.overview('VAULT', this.vaultId()));
+      this.accessOverview.set(data);
+    } finally {
+      this.accessOverviewLoading.set(false);
+    }
+  }
+
+  protected async revokeVaultUserDirect(user: UserAccessEntry): Promise<void> {
+    await firstValueFrom(this.accessClient.revokeUserAccess('VAULT', this.vaultId(), user.userId, false));
+    await Promise.all([this.openVaultAccessOverview(), this.store.reloadMembers()]);
+  }
+
   protected async addMember(): Promise<void> {
     await submit(this.memberForm, async () => {
       const { email, accessLevel } = this.newMember();
@@ -86,11 +110,9 @@ export class VaultDetail implements OnInit {
     const select = event.target as HTMLSelectElement;
     const level = select.value as AccessLevel;
     if (level === member.accessLevel) return;
-    // Keeps the member's time limit. If the server refuses (e.g. LAST_MANAGER), show the real level again.
     if (!(await this.store.updateMember(member.userId, level, member.expiresAt))) select.value = member.accessLevel;
   }
 
-  /** A new last day for a member (keeps the level); an empty date removes the time limit. */
   protected async changeMemberUntil(member: VaultMember, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const until = untilEndOfDay(input.value);
@@ -131,7 +153,6 @@ export class VaultDetail implements OnInit {
     if (!(await this.store.setGroupLevel(group.groupId, level, group.expiresAt))) select.value = group.accessLevel;
   }
 
-  /** A new last day for a group (keeps the level); an empty date removes the time limit. */
   protected async changeGroupUntil(group: VaultGroupMember, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const until = untilEndOfDay(input.value);
@@ -153,7 +174,7 @@ export class VaultDetail implements OnInit {
     const group = this.removingGroup();
     if (group === null) return;
     if (await this.store.removeGroup(group.groupId)) this.removingGroup.set(null);
-  }  
+  }
 
   protected openRename(): void {
     const vault = this.store.vault();
