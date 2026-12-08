@@ -25,6 +25,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.example.template.vault.dto.CreateProjectVaultRequest;
@@ -48,6 +49,18 @@ public class VaultService {
     private final FolderRepository folderRepository;
     private final @Nullable AuditEventPublisher auditEvents;
 
+    public VaultService(
+            VaultRepository vaultRepository,
+            UserRepository userRepository,
+            AccessControl accessControl,
+            EnvelopeEncryption envelopeEncryption,
+            SecretRepository secretRepository,
+            FolderRepository folderRepository) {
+        this(vaultRepository, userRepository, accessControl, envelopeEncryption,
+                secretRepository, folderRepository, null);
+    }
+
+    @Autowired
     public VaultService(
             VaultRepository vaultRepository,
             UserRepository userRepository,
@@ -114,7 +127,7 @@ public class VaultService {
         envelopeEncryption.ensureKey(resource);
         accessControl.grant(ownerId, resource, AccessLevel.MANAGE);
         log.info("{} vault {} created by {} with owner {}", type, vault.requireId(), creator.userId(), ownerId);
-        publish(creator.userId(), AuditAction.VAULT_CREATED, vault.requireId(), type + " vault created");
+        publish(creator, AuditAction.VAULT_CREATED, vault.requireId(), type + " vault created");
         return toResponse(vault, accessControl.levelOf(creator, resource));
     }
 
@@ -171,7 +184,7 @@ public class VaultService {
         vault.setName(request.name().strip());
         vault.setDescription(blankToNull(request.description()));
         vault = vaultRepository.save(vault);
-        publish(principal.userId(), AuditAction.VAULT_UPDATED, vault.requireId(), "vault metadata updated");
+        publish(principal, AuditAction.VAULT_UPDATED, vault.requireId(), "vault metadata updated");
         return toResponse(vault, accessControl.levelOf(principal, resource));
     }
 
@@ -184,7 +197,7 @@ public class VaultService {
         requireNotPersonal(vault);
         vault.setArchived(true);
         vault = vaultRepository.save(vault);
-        publish(principal.userId(), AuditAction.VAULT_ARCHIVED, vault.requireId(), "vault archived");
+        publish(principal, AuditAction.VAULT_ARCHIVED, vault.requireId(), "vault archived");
         return toResponse(vault, accessControl.levelOf(principal, resource));
     }
 
@@ -205,7 +218,20 @@ public class VaultService {
         accessControl.revokeAll(resource);
         vaultRepository.deleteById(id);
         log.info("Vault {} permanently deleted by {}", id, principal.userId());
-        publish(principal.userId(), AuditAction.VAULT_DELETED, id, "vault permanently deleted");
+        publish(principal, AuditAction.VAULT_DELETED, id, "vault permanently deleted");
+    }
+
+    private void publish(AuthPrincipal principal, AuditAction action, UUID targetId, String details) {
+        if (auditEvents != null) {
+            auditEvents.publish(
+                    principal.userId(),
+                    principal.email(),
+                    action,
+                    ResourceType.VAULT,
+                    targetId,
+                    targetId,
+                    details);
+        }
     }
 
     /** Every user keeps exactly one personal vault, so it can be neither archived nor deleted. */
@@ -217,12 +243,6 @@ public class VaultService {
 
     private static ResourceRef refOf(Vault vault) {
         return new ResourceRef(ResourceType.VAULT, vault.requireId());
-    }
-
-    private void publish(UUID actorId, AuditAction action, UUID targetId, String details) {
-        if (auditEvents != null) {
-            auditEvents.publish(actorId, action, ResourceType.VAULT, targetId, details);
-        }
     }
 
     /** For a caller whose own level decides whether they can open the vault (create, rename, archive). */

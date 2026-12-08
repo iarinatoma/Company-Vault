@@ -11,9 +11,11 @@
             <column name="updated_at" type="timestamptz"><constraints nullable="false"/></column>
             <column name="version" type="bigint"><constraints nullable="false"/></column>
             <column name="actor_id" type="uuid"/>
+            <column name="actor_email" type="varchar(320)"/>
             <column name="action" type="varchar(32)"><constraints nullable="false"/></column>
             <column name="target_type" type="varchar(32)"/>
             <column name="target_id" type="uuid"/>
+            <column name="project_id" type="uuid"/>
             <column name="ip_address" type="varchar(45)"/>
             <column name="user_agent" type="varchar(500)"/>
             <column name="details" type="text"/>
@@ -21,11 +23,11 @@
         <createIndex tableName="audit_events" indexName="ix_audit_events_actor_created">
             <column name="actor_id"/><column name="created_at"/>
         </createIndex>
+        <createIndex tableName="audit_events" indexName="ix_audit_events_project_created">
+            <column name="project_id"/><column name="created_at"/>
+        </createIndex>
         <createIndex tableName="audit_events" indexName="ix_audit_events_action_created">
             <column name="action"/><column name="created_at"/>
-        </createIndex>
-        <createIndex tableName="audit_events" indexName="ix_audit_events_target">
-            <column name="target_type"/><column name="target_id"/>
         </createIndex>
         <sql splitStatements="false">
             CREATE OR REPLACE FUNCTION prevent_audit_event_mutation()
@@ -41,5 +43,12 @@
             BEFORE DELETE ON audit_events
             FOR EACH ROW EXECUTE FUNCTION prevent_audit_event_mutation();
         </sql>
+        <rollback>
+            <sql>
+                DROP TRIGGER IF EXISTS audit_events_append_only_delete ON audit_events;
+                DROP TRIGGER IF EXISTS audit_events_append_only_update ON audit_events;
+                DROP FUNCTION IF EXISTS prevent_audit_event_mutation();
+            </sql>
+        </rollback>
     </changeSet>
 </databaseChangeLog>

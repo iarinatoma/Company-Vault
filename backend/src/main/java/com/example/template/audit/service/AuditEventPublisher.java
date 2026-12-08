@@ -21,12 +21,15 @@ public class AuditEventPublisher {
 
     public void publish(
             @Nullable UUID actorId,
+            @Nullable String actorEmail,
             AuditAction action,
             @Nullable ResourceType targetType,
             @Nullable UUID targetId,
+            @Nullable UUID projectId,
             @Nullable String details) {
         events.publishEvent(new AuditEventPublished(
-                actorId, action, targetType, targetId, requestIp(), requestUserAgent(), details));
+                actorId, actorEmail, action, targetType, targetId, projectId,
+                requestIp(), requestUserAgent(), details));
     }
 
     private static @Nullable String requestIp() {
@@ -36,17 +39,15 @@ public class AuditEventPublisher {
 
     private static @Nullable String requestUserAgent() {
         var request = currentRequest();
-        if (request == null) {
+        if (request == null || request.getHeader("User-Agent") == null) {
             return null;
         }
         String value = request.getHeader("User-Agent");
-        return value == null ? null : (value.length() <= 500 ? value : value.substring(0, 500));
+        return value.length() <= 500 ? value : value.substring(0, 500);
     }
 
     private static @Nullable HttpServletRequest currentRequest() {
         var attributes = RequestContextHolder.getRequestAttributes();
-        return attributes instanceof ServletRequestAttributes servlet
-                ? servlet.getRequest()
-                : null;
+        return attributes instanceof ServletRequestAttributes servlet ? servlet.getRequest() : null;
     }
 }

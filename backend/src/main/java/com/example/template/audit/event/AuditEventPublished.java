@@ -7,9 +7,11 @@ import org.jspecify.annotations.Nullable;
 
 public record AuditEventPublished(
         @Nullable UUID actorId,
+        @Nullable String actorEmail,
         AuditAction action,
         @Nullable ResourceType targetType,
         @Nullable UUID targetId,
+        @Nullable UUID projectId,
         @Nullable String ipAddress,
         @Nullable String userAgent,
         @Nullable String details) {}

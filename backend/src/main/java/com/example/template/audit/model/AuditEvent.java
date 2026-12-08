@@ -21,6 +21,9 @@ public class AuditEvent extends BaseEntity {
     @Column(name = "actor_id")
     private @Nullable UUID actorId;
 
+    @Column(name = "actor_email", length = 320)
+    private @Nullable String actorEmail;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private AuditAction action;
@@ -31,6 +34,9 @@ public class AuditEvent extends BaseEntity {
 
     @Column(name = "target_id")
     private @Nullable UUID targetId;
+
+    @Column(name = "project_id")
+    private @Nullable UUID projectId;
 
     @Column(name = "ip_address", length = 45)
     private @Nullable String ipAddress;
@@ -43,16 +49,20 @@ public class AuditEvent extends BaseEntity {
 
     public AuditEvent(
             @Nullable UUID actorId,
+            @Nullable String actorEmail,
             AuditAction action,
             @Nullable ResourceType targetType,
             @Nullable UUID targetId,
+            @Nullable UUID projectId,
             @Nullable String ipAddress,
             @Nullable String userAgent,
             @Nullable String details) {
         this.actorId = actorId;
+        this.actorEmail = actorEmail;
         this.action = action;
         this.targetType = targetType;
         this.targetId = targetId;
+        this.projectId = projectId;
         this.ipAddress = ipAddress;
         this.userAgent = userAgent;
         this.details = details;

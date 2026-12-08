@@ -1,7 +1,5 @@
 package com.example.template.share.service;
 
-import com.example.template.audit.model.AuditAction;
-import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.access.service.AccessControl;
 import com.example.template.keys.service.EnvelopeEncryption;
 import com.example.template.secret.dto.SecretFields;
@@ -32,7 +30,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -56,19 +53,16 @@ public class ShareLinkService {
     private final AccessControl accessControl;
     private final EnvelopeEncryption envelopeEncryption;
     private final SecureRandom secureRandom = new SecureRandom();
-    private final @Nullable AuditEventPublisher auditEvents;
 
     public ShareLinkService(
             ShareLinkRepository shareLinkRepository,
             SecretRepository secretRepository,
             AccessControl accessControl,
-            EnvelopeEncryption envelopeEncryption,
-            @Nullable AuditEventPublisher auditEvents) {
+            EnvelopeEncryption envelopeEncryption) {
         this.shareLinkRepository = shareLinkRepository;
         this.secretRepository = secretRepository;
         this.accessControl = accessControl;
         this.envelopeEncryption = envelopeEncryption;
-        this.auditEvents = auditEvents;
     }
 
     /** Creates a link; sharing needs MANAGE on the vault (spec 3: "Manage (share/delete)"). */
@@ -95,7 +89,6 @@ public class ShareLinkService {
                 vaultId,
                 principal.userId(),
                 link.getMaxViews());
-        publish(principal.userId(), AuditAction.SHARED, secretId, "share link created");
         return new ShareLinkCreatedResponse(link.requireId(), token, link.getExpiresAt(), link.getMaxViews());
     }
 
@@ -120,7 +113,6 @@ public class ShareLinkService {
                 .orElseThrow(() -> new ApiException(ErrorCode.SHARE_LINK_NOT_FOUND));
         shareLinkRepository.delete(link);
         log.info("Share link {} for secret {} revoked by {}", linkId, secretId, principal.userId());
-        publish(principal.userId(), AuditAction.SHARE_LINK_REVOKED, secretId, "share link revoked");
     }
 
     /**
@@ -154,7 +146,6 @@ public class ShareLinkService {
                 secret.requireId(),
                 link.getViewCount(),
                 link.getMaxViews());
-        publish(null, AuditAction.SHARE_LINK_REDEEMED, secret.requireId(), "share link opened");
         return new SharedSecretResponse(
                 secret.getName(),
                 secret.getType(),
@@ -176,12 +167,6 @@ public class ShareLinkService {
 
     private void requireManage(AuthPrincipal principal, UUID vaultId) {
         accessControl.require(principal, new ResourceRef(ResourceType.VAULT, vaultId), AccessLevel.MANAGE);
-    }
-
-    private void publish(@Nullable UUID actorId, AuditAction action, UUID targetId, String details) {
-        if (auditEvents != null) {
-            auditEvents.publish(actorId, action, ResourceType.SECRET, targetId, details);
-        }
     }
 
     private Secret findSecret(UUID vaultId, UUID secretId) {

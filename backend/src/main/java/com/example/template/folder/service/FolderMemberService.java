@@ -1,7 +1,5 @@
 package com.example.template.folder.service;
 
-import com.example.template.audit.model.AuditAction;
-import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.access.dto.ResourceGroupMember;
 import com.example.template.access.dto.ResourceMember;
 import com.example.template.access.service.AccessControl;
@@ -51,21 +49,18 @@ public class FolderMemberService {
     private final UserRepository userRepository;
     private final AccessControl accessControl;
     private final GroupMembership groupMembership;
-    private final @Nullable AuditEventPublisher auditEvents;
 
     public FolderMemberService(
             FolderRepository folderRepository,
             VaultRepository vaultRepository,
             UserRepository userRepository,
             AccessControl accessControl,
-            GroupMembership groupMembership,
-            @Nullable AuditEventPublisher auditEvents) {
+            GroupMembership groupMembership) {
         this.folderRepository = folderRepository;
         this.vaultRepository = vaultRepository;
         this.userRepository = userRepository;
         this.accessControl = accessControl;
         this.groupMembership = groupMembership;
-        this.auditEvents = auditEvents;
     }
 
     /** The users with their own grant on the folder — sorted by e-mail. */
@@ -114,7 +109,6 @@ public class FolderMemberService {
         var folder = requireFolderManagement(principal, vaultId, folderId);
         accessControl.revoke(userId, folder);
         log.info("Folder grant of user {} on folder {} removed by {}", userId, folderId, principal.userId());
-        publishPermission(principal.userId(), folderId, "user " + userId + " removed");
     }
 
     /** The groups with a grant on the folder — sorted by name. */
@@ -158,7 +152,6 @@ public class FolderMemberService {
         requireShareable(vaultId);
         accessControl.grantToGroup(groupId, folder, level, expiresAt);
         log.info("Group {} set to {} on folder {} by {}", groupId, level, folderId, principal.userId());
-        publishPermission(principal.userId(), folderId, "group " + groupId + " set to " + level);
         var name = groupMembership.namesOf(List.of(groupId)).getOrDefault(groupId, "");
         return new VaultGroupMemberResponse(groupId, name, level, expiresAt, null);
     }
@@ -169,7 +162,6 @@ public class FolderMemberService {
         var folder = requireFolderManagement(principal, vaultId, folderId);
         accessControl.revokeFromGroup(groupId, folder);
         log.info("Folder grant of group {} on folder {} removed by {}", groupId, folderId, principal.userId());
-        publishPermission(principal.userId(), folderId, "group " + groupId + " removed");
     }
 
     private VaultMemberResponse setLevel(
@@ -185,7 +177,6 @@ public class FolderMemberService {
         }
         accessControl.grant(user.requireId(), folder, level, expiresAt);
         log.info("User {} set to {} on folder {} by {}", user.requireId(), level, folder.id(), principal.userId());
-        publishPermission(principal.userId(), folder.id(), "user " + user.requireId() + " set to " + level);
         return new VaultMemberResponse(user.requireId(), user.getEmail(), level, expiresAt, null);
     }
 
@@ -215,20 +206,10 @@ public class FolderMemberService {
         if (principal.role() == Role.ADMINISTRATOR && !personal) {
             if (!accessControl.levelOf(principal, folder).includes(AccessLevel.MANAGE)) {
                 log.warn("Administrator {} manages access to folder {} (access recovery)", principal.userId(), folderId);
-                if (auditEvents != null) {
-                    auditEvents.publish(principal.userId(), AuditAction.ADMIN_ACTION, ResourceType.FOLDER, folderId,
-                            "administrator access recovery");
-                }
             }
             return folder;
         }
         accessControl.require(principal, folder, AccessLevel.MANAGE);
         return folder;
-    }
-
-    private void publishPermission(UUID actorId, UUID folderId, String details) {
-        if (auditEvents != null) {
-            auditEvents.publish(actorId, AuditAction.PERMISSION_CHANGED, ResourceType.FOLDER, folderId, details);
-        }
     }
 }
