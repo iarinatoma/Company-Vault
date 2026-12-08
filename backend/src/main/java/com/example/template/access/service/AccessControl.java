@@ -1,6 +1,7 @@
 package com.example.template.access.service;
 
 import com.example.template.access.dto.AccessLevelResponse;
+import com.example.template.access.dto.EffectiveAccess;
 import com.example.template.access.dto.ResourceGroupMember;
 import com.example.template.access.dto.ResourceMember;
 import com.example.template.access.model.AccessGrant;
@@ -15,8 +16,12 @@ import com.example.template.shared.security.AuthPrincipal;
 import com.example.template.shared.security.ResourceRef;
 import com.example.template.shared.security.ResourceType;
 import com.example.template.shared.security.Role;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -143,6 +148,36 @@ public class AccessControl {
         }
     }
 
+
+    /**
+     * May the caller open the vault at all? Yes with READ on the vault itself, or with an explicit
+     * grant of at least READ (own or through a group) on one of its folders or secrets — e.g. a
+     * contractor who was given just one folder (spec 4.4). What they then see is decided per item.
+     */
+    @Transactional(readOnly = true)
+    public boolean canEnter(AuthPrincipal principal, UUID vaultId) {
+        if (levelOf(principal, new ResourceRef(ResourceType.VAULT, vaultId)).includes(AccessLevel.READ)) {
+            return true;
+        }
+        if (principal.role() == Role.AUDITOR) {
+            return false;
+        }
+        var groupIds = groupMembership.groupIdsOf(principal.userId());
+        return insideOf(vaultId).stream()
+                .anyMatch(resource -> grantedOn(principal.userId(), groupIds, resource)
+                        .map(level -> level.includes(AccessLevel.READ))
+                        .orElse(false));
+    }
+
+    /** Throws FORBIDDEN unless {@link #canEnter} — the first check of every secret and folder operation. */
+    @Transactional(readOnly = true)
+    public void requireEntry(AuthPrincipal principal, UUID vaultId) {
+        if (!canEnter(principal, vaultId)) {
+            log.warn("Access denied: user {} cannot enter vault {}", principal.userId(), vaultId);
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
+    }    
+
     /**
      * The ids of all resources of one type the caller can reach with at least {@code minimum} —
      * their own grants and their groups' grants. An auditor gets none.
@@ -165,6 +200,24 @@ public class AccessControl {
         return Set.copyOf(ids);
     }
 
+    /**
+     * The vaults the caller can enter ({@link #canEnter}): those they can read, plus those where they
+     * hold an explicit grant of at least READ — own or through a group — on a folder or a secret.
+     * An auditor gets none.
+     */
+    @Transactional(readOnly = true)
+    public Set<UUID> enterableVaultIds(AuthPrincipal principal) {
+        if (principal.role() == Role.AUDITOR) {
+            return Set.of();
+        }
+        var ids = new HashSet<UUID>(resourceIdsOf(principal, ResourceType.VAULT, AccessLevel.READ));
+        folderRepository.findAllById(resourceIdsOf(principal, ResourceType.FOLDER, AccessLevel.READ))
+                .forEach(folder -> ids.add(folder.getVaultId()));
+        secretRepository.findAllById(resourceIdsOf(principal, ResourceType.SECRET, AccessLevel.READ))
+                .forEach(secret -> ids.add(secret.getVaultId()));
+        return Set.copyOf(ids);
+    }    
+
     /** Every user with a direct grant on the resource and their level (spec 4.4). */
     @Transactional(readOnly = true)
     public List<ResourceMember> membersOf(ResourceRef resource) {
@@ -179,6 +232,62 @@ public class AccessControl {
         return groupAccessGrantRepository.findAllByResourceTypeAndResourceId(resource.type(), resource.id()).stream()
                 .map(grant -> new ResourceGroupMember(grant.getGroupId(), grant.getAccessLevel()))
                 .toList();
+    }
+
+    /**
+     * "Who has access to this?" (spec 4.4): every user who reaches the resource with at least READ,
+     * worked out exactly like {@link #levelOf} — from the resource up to its vault, the first level
+     * with a grant for them (own or through a group) decides, and on that level the highest grant wins.
+     * Each entry says on which level that grant sits and, if it came from a group, which one.
+     * Roles are not known here: the caller leaves out auditors, who never get access.
+     */
+    @Transactional(readOnly = true)
+    public List<EffectiveAccess> whoCanReach(ResourceRef resource) {
+        var chain = new ArrayList<ResourceRef>();
+        for (@Nullable ResourceRef current = resource; current != null; current = parentOf(current)) {
+            chain.add(current);
+        }
+        var userGrants = new ArrayList<Map<UUID, AccessLevel>>();
+        var groupGrants = new ArrayList<Map<UUID, AccessLevel>>();
+        var candidates = new LinkedHashSet<UUID>();
+        for (var level : chain) {
+            var users = new HashMap<UUID, AccessLevel>();
+            accessGrantRepository.findAllByResourceTypeAndResourceId(level.type(), level.id())
+                    .forEach(grant -> users.put(grant.getUserId(), grant.getAccessLevel()));
+            var groups = new HashMap<UUID, AccessLevel>();
+            groupAccessGrantRepository.findAllByResourceTypeAndResourceId(level.type(), level.id())
+                    .forEach(grant -> groups.put(grant.getGroupId(), grant.getAccessLevel()));
+            userGrants.add(users);
+            groupGrants.add(groups);
+            candidates.addAll(users.keySet());
+            groups.keySet().forEach(groupId -> candidates.addAll(groupMembership.memberIdsOf(groupId)));
+        }
+        var result = new ArrayList<EffectiveAccess>();
+        for (var userId : candidates) {
+            var groupIds = groupMembership.groupIdsOf(userId);
+            for (int i = 0; i < chain.size(); i++) {
+                @Nullable AccessLevel own = userGrants.get(i).get(userId);
+                @Nullable UUID bestGroup = null;
+                @Nullable AccessLevel groupLevel = null;
+                for (var entry : groupGrants.get(i).entrySet()) {
+                    if (groupIds.contains(entry.getKey())
+                            && (groupLevel == null || entry.getValue().compareTo(groupLevel) > 0)) {
+                        bestGroup = entry.getKey();
+                        groupLevel = entry.getValue();
+                    }
+                }
+                if (own == null && groupLevel == null) {
+                    continue;
+                }
+                boolean viaGroup = groupLevel != null && (own == null || groupLevel.compareTo(own) > 0);
+                AccessLevel level = viaGroup ? groupLevel : own;
+                if (level != null && level.includes(AccessLevel.READ)) {
+                    result.add(new EffectiveAccess(userId, level, chain.get(i), viaGroup ? bestGroup : null));
+                }
+                break;
+            }
+        }
+        return List.copyOf(result);
     }
 
     /** Sets a user's level on a resource, replacing any previous one; NO_ACCESS removes the grant. */
@@ -239,6 +348,37 @@ public class AccessControl {
         accessGrantRepository.deleteAllByResource(resource.type(), resource.id());
         groupAccessGrantRepository.deleteAllByResource(resource.type(), resource.id());
     }
+
+
+    /**
+     * "Removed from the vault means removed from everything in it" (spec 4.4: revoke access
+     * immediately): drops the user's own grants on every folder and secret of the vault.
+     */
+    @Transactional
+    public void revokeInside(UUID userId, UUID vaultId) {
+        insideOf(vaultId).forEach(resource -> revoke(userId, resource));
+    }
+
+    /** The same for a group that is removed from the vault. */
+    @Transactional
+    public void revokeInsideFromGroup(UUID groupId, UUID vaultId) {
+        insideOf(vaultId).forEach(resource -> revokeFromGroup(groupId, resource));
+    }
+
+    /** Removes every user and group grant on the folders and secrets of a vault that is being deleted. */
+    @Transactional
+    public void revokeAllInside(UUID vaultId) {
+        insideOf(vaultId).forEach(this::revokeAll);
+    }
+
+    /** Every folder and secret of a vault, as resources. */
+    private List<ResourceRef> insideOf(UUID vaultId) {
+        var folders = folderRepository.findAllByVaultIdOrderByNameAsc(vaultId).stream()
+                .map(folder -> new ResourceRef(ResourceType.FOLDER, folder.requireId()));
+        var secrets = secretRepository.findAllByVaultIdOrderByNameAsc(vaultId).stream()
+                .map(secret -> new ResourceRef(ResourceType.SECRET, secret.requireId()));
+        return Stream.concat(folders, secrets).toList();
+    }    
 
     private static AccessGrant newGrant(UUID userId, ResourceRef resource) {
         var grant = new AccessGrant();

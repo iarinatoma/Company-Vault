@@ -21,6 +21,7 @@ const SECRET: Secret = {
   updatedByEmail: 'owner@example.com',
   createdAt: '2026-11-22T20:00:00Z',
   updatedAt: '2026-11-22T20:00:00Z',
+  accessLevel: 'MANAGE',
 };
 
 const FOLDER: Folder = {
@@ -31,6 +32,7 @@ const FOLDER: Folder = {
   createdByEmail: 'owner@example.com',
   createdAt: '2026-11-23T10:00:00Z',
   updatedAt: '2026-11-23T10:00:00Z',
+  accessLevel: 'MANAGE',
 };
 
 describe('SecretsStore', () => {

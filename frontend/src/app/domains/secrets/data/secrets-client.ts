@@ -6,6 +6,7 @@ import {
   MoveSecretInput,
   RevealedSecret,
   Secret,
+  SecretAccess,
   SecretFields,
   SecretFilter,
   SecretInput,
@@ -54,5 +55,10 @@ export class SecretsClient {
 
   delete(vaultId: string, secretId: string): Observable<void> {
     return this.http.delete<void>(`${this.url(vaultId)}/${encodeURIComponent(secretId)}`);
+  }
+
+  /** "Who has access to this secret?" — everyone who can see it, with level and source (MANAGE only). */
+  access(vaultId: string, secretId: string): Observable<SecretAccess[]> {
+    return this.http.get<SecretAccess[]>(`${this.url(vaultId)}/${encodeURIComponent(secretId)}/access`);
   }
 }

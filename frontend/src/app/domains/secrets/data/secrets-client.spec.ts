@@ -40,6 +40,23 @@ describe('SecretsClient', () => {
     await created;
   });
 
+  it('lists who has access to a secret', async () => {
+    const access = firstValueFrom(client.access('vault-1', 'secret-1'));
+    const request = http.expectOne(`${BASE}/secret-1/access`);
+
+    expect(request.request.method).toBe('GET');
+    const row = {
+      userId: 'user-1',
+      email: 'ana@example.com',
+      accessLevel: 'READ',
+      grantedOn: 'FOLDER',
+      viaGroup: 'Backend Team',
+    };
+    request.flush([row]);
+
+    expect(await access).toEqual([row]);
+  });
+
   it('edits and deletes a secret', async () => {
     const updated = firstValueFrom(client.update('vault-1', 'secret-1', { name: 'DB', value: null }));
     const put = http.expectOne(`${BASE}/secret-1`);

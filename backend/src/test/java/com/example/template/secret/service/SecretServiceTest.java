@@ -7,6 +7,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 
 import com.example.template.access.service.AccessControl;
 import com.example.template.folder.repository.FolderRepository;
@@ -38,6 +40,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.junit.jupiter.api.BeforeEach;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SecretService")
@@ -68,6 +71,13 @@ class SecretServiceTest {
     @InjectMocks
     private SecretService service;
 
+    
+    /** By default the caller may do everything; single tests take rights away with {@link #denied}. */
+    @BeforeEach
+    void allowEverything() {
+        lenient().when(accessControl.levelOf(any(), any())).thenReturn(AccessLevel.MANAGE);
+    }
+
     private static Secret storedSecret(String name, String encryptedValue) {
         var secret = new Secret();
         secret.setVaultId(VAULT_ID);
@@ -84,7 +94,9 @@ class SecretServiceTest {
     }
 
     private void denied(AccessLevel level) {
-        doThrow(new ApiException(ErrorCode.FORBIDDEN)).when(accessControl).require(USER, VAULT, level);
+        doThrow(new ApiException(ErrorCode.FORBIDDEN))
+                .when(accessControl)
+                .require(eq(USER), any(ResourceRef.class), eq(level));
     }
 
     private static ErrorCode codeOf(Throwable exception) {
@@ -99,7 +111,7 @@ class SecretServiceTest {
 
         var secrets = service.list(USER, VAULT_ID);
 
-        verify(accessControl).require(USER, VAULT, AccessLevel.READ);
+        verify(accessControl).requireEntry(USER, VAULT_ID);
         assertThat(secrets).singleElement().satisfies(secret -> assertThat(secret.name()).isEqualTo("Database"));
         verify(envelopeEncryption, never()).decrypt(any(), any());
     }
@@ -107,7 +119,7 @@ class SecretServiceTest {
     @Test
     @DisplayName("someone without access to the vault cannot list its secrets")
     void list_withoutAccess_isForbidden() {
-        denied(AccessLevel.READ);
+        doThrow(new ApiException(ErrorCode.FORBIDDEN)).when(accessControl).requireEntry(USER, VAULT_ID);
 
         assertThatThrownBy(() -> service.list(USER, VAULT_ID)).extracting(SecretServiceTest::codeOf)
                 .isEqualTo(ErrorCode.FORBIDDEN);
@@ -249,8 +261,8 @@ class SecretServiceTest {
         var moved = service.move(
                 USER, VAULT_ID, secret.requireId(), new MoveSecretRequest(targetVaultId, targetFolderId));
 
-        verify(accessControl).require(USER, VAULT, AccessLevel.MANAGE);
-        verify(accessControl).require(USER, targetVaultRef, AccessLevel.WRITE);
+        verify(accessControl).require(USER, new ResourceRef(ResourceType.SECRET, secret.requireId()), AccessLevel.MANAGE);
+        verify(accessControl).require(USER, new ResourceRef(ResourceType.FOLDER, targetFolderId), AccessLevel.WRITE);
         verify(envelopeEncryption).ensureKey(targetVaultRef);
         assertThat(moved.vaultId()).isEqualTo(targetVaultId);
         assertThat(moved.folderId()).isEqualTo(targetFolderId);
@@ -315,11 +327,13 @@ class SecretServiceTest {
     @DisplayName("deleting needs MANAGE — a writer cannot delete")
     void delete_withoutManage_isForbidden() {
         denied(AccessLevel.MANAGE);
+        var secret = storedSecret("Temp", "ENCRYPTED");
+        when(secretRepository.findByIdAndVaultId(secret.requireId(), VAULT_ID)).thenReturn(Optional.of(secret));
 
-        assertThatThrownBy(() -> service.delete(USER, VAULT_ID, UUID.randomUUID()))
+        assertThatThrownBy(() -> service.delete(USER, VAULT_ID, secret.requireId()))
                 .extracting(SecretServiceTest::codeOf)
                 .isEqualTo(ErrorCode.FORBIDDEN);
-        verify(secretRepository, never()).delete(any());
+        verify(secretRepository, never()).delete(any(Secret.class));
     }
 
     @Test

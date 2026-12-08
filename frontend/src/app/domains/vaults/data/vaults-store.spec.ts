@@ -12,6 +12,7 @@ const VAULT: Vault = {
   archived: false,
   createdAt: '2026-11-22T18:00:00Z',
   accessLevel: 'WRITE',
+  canEnter: true,
 };
 
 describe('VaultsStore', () => {

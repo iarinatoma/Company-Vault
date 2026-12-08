@@ -46,7 +46,10 @@
       </p>
     </header>
 
-    @if (hasAccess(vault.accessLevel, 'READ')) {
+    @if (vault.canEnter) {
+      @if (!hasAccess(vault.accessLevel, 'READ')) {
+        <p class="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800" i18n="@@vaultDetail.partialAccess">You only see the folders and secrets that were shared with you.</p>
+      }
       <app-secrets-panel [vaultId]="vault.id" [accessLevel]="vault.accessLevel" [archived]="vault.archived" />
     } @else {
       <p class="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-600" i18n="@@vaultDetail.noSecretAccess">You have no access to this vault's secrets.</p>

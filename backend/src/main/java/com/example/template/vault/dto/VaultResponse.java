@@ -6,7 +6,11 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Vault metadata plus the caller's own access level, so the frontend knows which buttons to show. */
+/**
+ * Vault metadata plus the caller's own access level, so the frontend knows which buttons to show.
+ * {@code canEnter} is true when the caller may open the vault's secrets at all — with READ on the
+ * vault, or with access to just some of its folders or secrets (then {@code accessLevel} may be NO_ACCESS).
+ */
 public record VaultResponse(
         UUID id,
         String name,
@@ -14,4 +18,5 @@ public record VaultResponse(
         VaultType type,
         boolean archived,
         Instant createdAt,
-        AccessLevel accessLevel) {}
+        AccessLevel accessLevel,
+        boolean canEnter) {}

@@ -13,6 +13,7 @@ import {
   SecretType,
 } from '@app/secrets/models/secret';
 import { MoveSecretDialog } from '@app/secrets/ui/move-secret-dialog/move-secret-dialog';
+import { SecretAccessDialog } from '@app/secrets/ui/secret-access-dialog/secret-access-dialog';
 import { SecretForm } from '@app/secrets/ui/secret-form/secret-form';
 import { SecretValue } from '@app/secrets/ui/secret-value/secret-value';
 import { ShareLinkDialog } from '@app/share/ui/share-link-dialog/share-link-dialog';
@@ -27,7 +28,16 @@ import { secretTypeLabel, toSecretType } from '@app/secrets/util/secret-fields';
  */
 @Component({
   selector: 'app-secrets-panel',
-  imports: [DatePipe, ConfirmDialog, SecretForm, MoveSecretDialog, SecretValue, ShareLinkDialog, FolderAccessDialog],
+  imports: [
+    DatePipe,
+    ConfirmDialog,
+    SecretForm,
+    MoveSecretDialog,
+    SecretValue,
+    ShareLinkDialog,
+    FolderAccessDialog,
+    SecretAccessDialog,
+  ],
   providers: [SecretsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './secrets-panel.html',
@@ -43,6 +53,24 @@ export class SecretsPanel implements OnInit {
   protected readonly canWrite = computed(() => hasAccess(this.accessLevel(), 'WRITE') && !this.archived());
   protected readonly canManage = computed(() => hasAccess(this.accessLevel(), 'MANAGE') && !this.archived());
 
+  /**
+   * "New secret": inside a selected folder it needs WRITE on that folder, otherwise (All / Root)
+   * WRITE on the vault, because a new secret without a folder lands in the vault root.
+   */
+  protected readonly canCreateSecret = computed(() => {
+    const folder = this.activeFolder();
+    return folder ? this.canWriteItem(folder) : this.canWrite();
+  });
+
+  /** Per item: its own effective level (a READ override on a folder blocks editing inside it). */
+  protected canWriteItem(item: Secret | Folder): boolean {
+    return hasAccess(item.accessLevel, 'WRITE') && !this.archived();
+  }
+
+  protected canManageItem(item: Secret | Folder): boolean {
+    return hasAccess(item.accessLevel, 'MANAGE') && !this.archived();
+  }
+  
   protected readonly folderNameById = computed(() => {
     const map = new Map<string, string>();
     for (const folder of this.store.folders()) {
@@ -83,6 +111,8 @@ export class SecretsPanel implements OnInit {
   protected readonly deletingFolder = signal<Folder | null>(null);
   /** The folder whose access dialog is open (MANAGE only). */
   protected readonly accessFolder = signal<Folder | null>(null);
+  /** The secret whose "who has access?" list is open (MANAGE only). */
+  protected readonly accessSecret = signal<Secret | null>(null);
   protected readonly deleteHeading = $localize`:@@secrets.deleteTitle:Delete secret?`;
   protected readonly deleteLabel = $localize`:@@secrets.confirmDelete:Delete`;
   protected readonly deleteFolderHeading = $localize`:@@folders.deleteTitle:Delete folder?`;
