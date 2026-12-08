@@ -14,6 +14,7 @@ const vault = (accessLevel: Vault['accessLevel']): Vault => ({
   archived: false,
   createdAt: '2026-11-22T18:00:00Z',
   accessLevel,
+  canEnter: accessLevel !== 'NO_ACCESS',
 });
 
 const MANAGER = { userId: 'user-1', email: 'manager@example.com', accessLevel: 'MANAGE' as const };

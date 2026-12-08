@@ -43,6 +43,24 @@ export class SecretsPanel implements OnInit {
   protected readonly canWrite = computed(() => hasAccess(this.accessLevel(), 'WRITE') && !this.archived());
   protected readonly canManage = computed(() => hasAccess(this.accessLevel(), 'MANAGE') && !this.archived());
 
+  /**
+   * "New secret": inside a selected folder it needs WRITE on that folder, otherwise (All / Root)
+   * WRITE on the vault, because a new secret without a folder lands in the vault root.
+   */
+  protected readonly canCreateSecret = computed(() => {
+    const folder = this.activeFolder();
+    return folder ? this.canWriteItem(folder) : this.canWrite();
+  });
+
+  /** Per item: its own effective level (a READ override on a folder blocks editing inside it). */
+  protected canWriteItem(item: Secret | Folder): boolean {
+    return hasAccess(item.accessLevel, 'WRITE') && !this.archived();
+  }
+
+  protected canManageItem(item: Secret | Folder): boolean {
+    return hasAccess(item.accessLevel, 'MANAGE') && !this.archived();
+  }
+  
   protected readonly folderNameById = computed(() => {
     const map = new Map<string, string>();
     for (const folder of this.store.folders()) {

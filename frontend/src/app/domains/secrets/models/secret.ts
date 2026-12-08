@@ -1,3 +1,5 @@
+import { AccessLevel } from '@app/shared/auth/models/access';
+
 /** The kind of secret (spec 4.3); plain metadata, so the list can show it without decrypting. */
 export type SecretType = 'LOGIN' | 'API_KEY' | 'NOTE' | 'CUSTOM';
 
@@ -38,6 +40,8 @@ export interface Secret {
   readonly updatedByEmail: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** The caller's effective level on this secret (inheritance + override); decides its buttons. */
+  readonly accessLevel: AccessLevel;
 }
 
 /**
@@ -75,6 +79,8 @@ export interface Folder {
   readonly createdByEmail: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** The caller's effective level on this folder; decides rename / access / delete. */
+  readonly accessLevel: AccessLevel;
 }
 
 export interface FolderInput {

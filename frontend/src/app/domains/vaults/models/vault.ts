@@ -11,6 +11,8 @@ export interface Vault {
   readonly archived: boolean;
   readonly createdAt: string;
   readonly accessLevel: AccessLevel;
+  /** True if the caller may open the vault's secrets: READ on the vault, or access to some folder or secret inside. */
+  readonly canEnter: boolean;
 }
 
 /** A new general vault; the owner gets MANAGE, the creating admin gets no automatic access. */
