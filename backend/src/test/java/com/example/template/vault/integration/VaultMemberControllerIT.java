@@ -280,5 +280,39 @@ class VaultMemberControllerIT extends AbstractIntegrationTest {
         var folders = bodyOf(vaultApi.folders(colleague, VAULT));
         assertThat(folders.size()).isEqualTo(1);
         assertThat(folders.get(0).get("name").asString()).isEqualTo("Contractor");
-    }    
+    }  
+
+    
+    @Test
+    @DisplayName("who has access to a secret: effective level and source per person; a reader may not look, an admin may")
+    void secretAccess_listsEffectiveLevelsAndSources() {
+        String admin = tokenFor(TestUsers.MEMBERS_ADMIN_EMAIL);
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+        String folderId = newFolder("Support");
+        String secretId = bodyOf(secretApi.createIn(manager, VAULT, folderId, "Jira token", "t0k")).get("id").asString();
+        String groupId = bodyOf(groupApi.create(admin, "Helpdesk", null)).get("id").asString();
+        groupApi.addMember(admin, groupId, TestUsers.MEMBERS_COLLEAGUE_ID.toString());
+        vaultApi.setGroupLevel(manager, VAULT, groupId, "READ");
+        vaultApi.addFolderMember(manager, VAULT, folderId, TestUsers.MEMBERS_PO_EMAIL, "WRITE");
+
+        var response = secretApi.access(manager, VAULT, secretId);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var body = bodyOf(response);
+        var rows = new java.util.HashMap<String, tools.jackson.databind.JsonNode>();
+        for (int i = 0; i < body.size(); i++) {
+            rows.put(body.get(i).get("email").asString(), body.get(i));
+        }
+        assertThat(rows).hasSize(3);
+        assertThat(rows.get(TestUsers.MEMBERS_MANAGER_EMAIL).get("accessLevel").asString()).isEqualTo("MANAGE");
+        assertThat(rows.get(TestUsers.MEMBERS_MANAGER_EMAIL).get("grantedOn").asString()).isEqualTo("VAULT");
+        assertThat(rows.get(TestUsers.MEMBERS_COLLEAGUE_EMAIL).get("accessLevel").asString()).isEqualTo("READ");
+        assertThat(rows.get(TestUsers.MEMBERS_COLLEAGUE_EMAIL).get("viaGroup").asString()).isEqualTo("Helpdesk");
+        assertThat(rows.get(TestUsers.MEMBERS_PO_EMAIL).get("accessLevel").asString()).isEqualTo("WRITE");
+        assertThat(rows.get(TestUsers.MEMBERS_PO_EMAIL).get("grantedOn").asString()).isEqualTo("FOLDER");
+
+        String colleague = tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL);
+        assertThat(secretApi.access(colleague, VAULT, secretId).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(secretApi.access(admin, VAULT, secretId).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }  
 }

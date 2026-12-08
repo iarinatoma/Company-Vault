@@ -1,6 +1,7 @@
 package com.example.template.access.service;
 
 import com.example.template.access.dto.AccessLevelResponse;
+import com.example.template.access.dto.EffectiveAccess;
 import com.example.template.access.dto.ResourceGroupMember;
 import com.example.template.access.dto.ResourceMember;
 import com.example.template.access.model.AccessGrant;
@@ -15,8 +16,12 @@ import com.example.template.shared.security.AuthPrincipal;
 import com.example.template.shared.security.ResourceRef;
 import com.example.template.shared.security.ResourceType;
 import com.example.template.shared.security.Role;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -227,6 +232,62 @@ public class AccessControl {
         return groupAccessGrantRepository.findAllByResourceTypeAndResourceId(resource.type(), resource.id()).stream()
                 .map(grant -> new ResourceGroupMember(grant.getGroupId(), grant.getAccessLevel()))
                 .toList();
+    }
+
+    /**
+     * "Who has access to this?" (spec 4.4): every user who reaches the resource with at least READ,
+     * worked out exactly like {@link #levelOf} — from the resource up to its vault, the first level
+     * with a grant for them (own or through a group) decides, and on that level the highest grant wins.
+     * Each entry says on which level that grant sits and, if it came from a group, which one.
+     * Roles are not known here: the caller leaves out auditors, who never get access.
+     */
+    @Transactional(readOnly = true)
+    public List<EffectiveAccess> whoCanReach(ResourceRef resource) {
+        var chain = new ArrayList<ResourceRef>();
+        for (@Nullable ResourceRef current = resource; current != null; current = parentOf(current)) {
+            chain.add(current);
+        }
+        var userGrants = new ArrayList<Map<UUID, AccessLevel>>();
+        var groupGrants = new ArrayList<Map<UUID, AccessLevel>>();
+        var candidates = new LinkedHashSet<UUID>();
+        for (var level : chain) {
+            var users = new HashMap<UUID, AccessLevel>();
+            accessGrantRepository.findAllByResourceTypeAndResourceId(level.type(), level.id())
+                    .forEach(grant -> users.put(grant.getUserId(), grant.getAccessLevel()));
+            var groups = new HashMap<UUID, AccessLevel>();
+            groupAccessGrantRepository.findAllByResourceTypeAndResourceId(level.type(), level.id())
+                    .forEach(grant -> groups.put(grant.getGroupId(), grant.getAccessLevel()));
+            userGrants.add(users);
+            groupGrants.add(groups);
+            candidates.addAll(users.keySet());
+            groups.keySet().forEach(groupId -> candidates.addAll(groupMembership.memberIdsOf(groupId)));
+        }
+        var result = new ArrayList<EffectiveAccess>();
+        for (var userId : candidates) {
+            var groupIds = groupMembership.groupIdsOf(userId);
+            for (int i = 0; i < chain.size(); i++) {
+                @Nullable AccessLevel own = userGrants.get(i).get(userId);
+                @Nullable UUID bestGroup = null;
+                @Nullable AccessLevel groupLevel = null;
+                for (var entry : groupGrants.get(i).entrySet()) {
+                    if (groupIds.contains(entry.getKey())
+                            && (groupLevel == null || entry.getValue().compareTo(groupLevel) > 0)) {
+                        bestGroup = entry.getKey();
+                        groupLevel = entry.getValue();
+                    }
+                }
+                if (own == null && groupLevel == null) {
+                    continue;
+                }
+                boolean viaGroup = groupLevel != null && (own == null || groupLevel.compareTo(own) > 0);
+                AccessLevel level = viaGroup ? groupLevel : own;
+                if (level != null && level.includes(AccessLevel.READ)) {
+                    result.add(new EffectiveAccess(userId, level, chain.get(i), viaGroup ? bestGroup : null));
+                }
+                break;
+            }
+        }
+        return List.copyOf(result);
     }
 
     /** Sets a user's level on a resource, replacing any previous one; NO_ACCESS removes the grant. */

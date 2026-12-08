@@ -58,6 +58,11 @@ public class SecretApiClient {
         return exchange(HttpMethod.DELETE, base(vaultId) + "/" + secretId, accessToken, null);
     }
 
+    
+    public ResponseEntity<JsonNode> access(@Nullable String accessToken, String vaultId, String secretId) {
+        return exchange(HttpMethod.GET, base(vaultId) + "/" + secretId + "/access", accessToken, null);
+    }
+
     private static String base(String vaultId) {
         return "/api/v1/vaults/" + vaultId + "/secrets";
     }
