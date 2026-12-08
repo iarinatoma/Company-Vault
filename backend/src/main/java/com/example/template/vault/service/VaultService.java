@@ -118,20 +118,20 @@ public class VaultService {
      */
     @Transactional(readOnly = true)
     public List<VaultResponse> list(AuthPrincipal principal) {
+        var enterable = accessControl.enterableVaultIds(principal);
         List<Vault> vaults;
         if (principal.role() == Role.ADMINISTRATOR) {
             vaults = vaultRepository.findAllByArchivedFalseOrderByNameAsc().stream()
-                    .filter(vault -> vault.getType() != VaultType.PERSONAL
-                            || accessControl.levelOf(principal, refOf(vault)).includes(AccessLevel.READ))
+                    .filter(vault -> vault.getType() != VaultType.PERSONAL || enterable.contains(vault.requireId()))
                     .toList();
         } else {
-            var readable = accessControl.resourceIdsOf(principal, ResourceType.VAULT, AccessLevel.READ);
-            vaults = readable.isEmpty()
+            vaults = enterable.isEmpty()
                     ? List.of()
-                    : vaultRepository.findAllByIdInAndArchivedFalseOrderByNameAsc(readable);
+                    : vaultRepository.findAllByIdInAndArchivedFalseOrderByNameAsc(enterable);
         }
         return vaults.stream()
-                .map(vault -> toResponse(vault, accessControl.levelOf(principal, refOf(vault))))
+                .map(vault -> toResponse(
+                        vault, accessControl.levelOf(principal, refOf(vault)), enterable.contains(vault.requireId())))
                 .toList();
     }
 
@@ -142,14 +142,15 @@ public class VaultService {
     @Transactional(readOnly = true)
     public VaultResponse get(AuthPrincipal principal, UUID id) {
         var resource = new ResourceRef(ResourceType.VAULT, id);
-        if (principal.role() != Role.ADMINISTRATOR) {
-            accessControl.require(principal, resource, AccessLevel.READ);
+        boolean admin = principal.role() == Role.ADMINISTRATOR;
+        if (!admin) {
+            accessControl.requireEntry(principal, id);
         }
         var vault = vaultRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.VAULT_NOT_FOUND));
-        if (principal.role() == Role.ADMINISTRATOR && vault.getType() == VaultType.PERSONAL) {
-            accessControl.require(principal, resource, AccessLevel.READ);
+        if (admin && vault.getType() == VaultType.PERSONAL) {
+            accessControl.requireEntry(principal, id);
         }
-        return toResponse(vault, accessControl.levelOf(principal, resource));
+        return toResponse(vault, accessControl.levelOf(principal, resource), accessControl.canEnter(principal, id));
     }
 
     /** Renames a vault and updates its description. Needs MANAGE and the vault must not be archived. */
@@ -209,7 +210,12 @@ public class VaultService {
         return new ResourceRef(ResourceType.VAULT, vault.requireId());
     }
 
+    /** For a caller whose own level decides whether they can open the vault (create, rename, archive). */
     private static VaultResponse toResponse(Vault vault, AccessLevel level) {
+        return toResponse(vault, level, level.includes(AccessLevel.READ));
+    }
+
+    private static VaultResponse toResponse(Vault vault, AccessLevel level, boolean canEnter) {
         return new VaultResponse(
                 vault.requireId(),
                 vault.getName(),
@@ -217,7 +223,8 @@ public class VaultService {
                 vault.getType(),
                 vault.isArchived(),
                 Objects.requireNonNull(vault.getCreatedAt()),
-                level);
+                level,
+                canEnter);
     }
 
     private static @Nullable String blankToNull(@Nullable String value) {

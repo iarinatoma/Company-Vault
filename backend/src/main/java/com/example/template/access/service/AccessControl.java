@@ -195,6 +195,24 @@ public class AccessControl {
         return Set.copyOf(ids);
     }
 
+    /**
+     * The vaults the caller can enter ({@link #canEnter}): those they can read, plus those where they
+     * hold an explicit grant of at least READ — own or through a group — on a folder or a secret.
+     * An auditor gets none.
+     */
+    @Transactional(readOnly = true)
+    public Set<UUID> enterableVaultIds(AuthPrincipal principal) {
+        if (principal.role() == Role.AUDITOR) {
+            return Set.of();
+        }
+        var ids = new HashSet<UUID>(resourceIdsOf(principal, ResourceType.VAULT, AccessLevel.READ));
+        folderRepository.findAllById(resourceIdsOf(principal, ResourceType.FOLDER, AccessLevel.READ))
+                .forEach(folder -> ids.add(folder.getVaultId()));
+        secretRepository.findAllById(resourceIdsOf(principal, ResourceType.SECRET, AccessLevel.READ))
+                .forEach(secret -> ids.add(secret.getVaultId()));
+        return Set.copyOf(ids);
+    }    
+
     /** Every user with a direct grant on the resource and their level (spec 4.4). */
     @Transactional(readOnly = true)
     public List<ResourceMember> membersOf(ResourceRef resource) {
