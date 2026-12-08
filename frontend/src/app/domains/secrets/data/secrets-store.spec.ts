@@ -163,7 +163,6 @@ describe('SecretsStore', () => {
     expect(await removed).toBe(true);
   });
 
-
   it('matches search query against description case-insensitively', () => {
     store.setSearchQuery('PRIMARY db');
     expect(store.filteredItems()).toEqual([SECRET]);
@@ -210,6 +209,8 @@ describe('SecretsStore', () => {
   it('decrypts a value for copying without showing it', async () => {
     const copied = store.fetchForCopy('secret-1');
     http.expectOne(`${BASE}/secret-1/value`).flush({ value: 's3cr3t' });
+    await tick();
+    http.expectOne({ method: 'POST', url: `${BASE}/secret-1/copy` }).flush(null);
 
     expect((await copied)?.value).toBe('s3cr3t');
     expect(store.revealed().has('secret-1')).toBe(false);
