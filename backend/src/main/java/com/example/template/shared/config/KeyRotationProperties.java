@@ -34,4 +34,11 @@ public record KeyRotationProperties(@Nullable String previousKey) {
         }
         return Base64.getDecoder().decode(previousKey.trim());
     }
+
+    /** Never prints the previous master key. */
+    @Override
+    public String toString() {
+        return "KeyRotationProperties[previousKey=" + (previousKey == null || previousKey.isBlank() ? "unset" : "***")
+                + "]";
+    }
 }

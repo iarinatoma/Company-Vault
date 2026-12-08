@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import com.example.template.group.dto.GroupOption;
+import com.example.template.vault.dto.VaultGroupMemberResponse;
 
 /** Members of a vault. Who may call it (MANAGE on the vault, or an administrator) is checked in the service. */
 @RestController
@@ -77,5 +79,49 @@ public class VaultMemberController {
     public void remove(
             @AuthenticationPrincipal AuthPrincipal principal, @PathVariable UUID vaultId, @PathVariable UUID userId) {
         vaultMemberService.remove(principal, vaultId, userId);
+    }
+
+
+    @Operation(
+            summary = "List the groups with access to a vault",
+            description = "Members with MANAGE on the vault, or administrators (access recovery).")
+    @GetMapping(path = "/groups", version = "1")
+    @PreAuthorize("isAuthenticated()")
+    public List<VaultGroupMemberResponse> listGroups(
+            @AuthenticationPrincipal AuthPrincipal principal, @PathVariable UUID vaultId) {
+        return vaultMemberService.listGroups(principal, vaultId);
+    }
+
+    @Operation(
+            summary = "List the groups that can be added to a vault",
+            description = "Every group (id and name) for the picker. Members with MANAGE on the vault, or administrators.")
+    @GetMapping(path = "/group-options", version = "1")
+    @PreAuthorize("isAuthenticated()")
+    public List<GroupOption> groupOptions(
+            @AuthenticationPrincipal AuthPrincipal principal, @PathVariable UUID vaultId) {
+        return vaultMemberService.groupOptions(principal, vaultId);
+    }
+
+    @Operation(
+            summary = "Give a group access to a vault, or change its level",
+            description = "Every member of the group gets at least this level. NO_ACCESS removes the group. "
+                    + "Not possible on personal or archived vaults.")
+    @PutMapping(path = "/groups/{groupId}", version = "1")
+    @PreAuthorize("isAuthenticated()")
+    public VaultGroupMemberResponse setGroupLevel(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID vaultId,
+            @PathVariable UUID groupId,
+            @Valid @RequestBody UpdateVaultMemberRequest request) {
+        return vaultMemberService.setGroupLevel(principal, vaultId, groupId, request.accessLevel(), request.expiresAt());
+    }
+
+    @Operation(summary = "Remove a group from a vault", description = "Takes effect immediately.")
+    @DeleteMapping(path = "/groups/{groupId}", version = "1")
+    @PreAuthorize("isAuthenticated()")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeGroup(
+            @AuthenticationPrincipal AuthPrincipal principal, @PathVariable UUID vaultId, @PathVariable UUID groupId) {
+        vaultMemberService.removeGroup(principal, vaultId, groupId);
     }
 }

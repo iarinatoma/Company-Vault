@@ -23,7 +23,7 @@
         @if (auth.hasRole(['PROJECT_OWNER', 'ADMINISTRATOR'])) {
           <a
             routerLink="/vaults"
-            [queryParams]="{ type: 'PROJECT' }"            
+            [queryParams]="{ type: 'PROJECT' }"
             routerLinkActive="text-indigo-600"
             class="font-medium text-slate-600 hover:text-slate-900"
           >Projects</a>
@@ -35,6 +35,15 @@
             routerLinkActive="text-indigo-600"
             class="font-medium text-slate-600 hover:text-slate-900"
           >Audit Logs</a>
+        }
+
+        @if (auth.hasRole(['ADMINISTRATOR'])) {
+          <a
+            routerLink="/groups"
+            routerLinkActive="text-indigo-600"
+            class="font-medium text-slate-600 hover:text-slate-900"
+            i18n="@@nav.groups"
+          >Groups</a>
         }
 
         @if (auth.hasRole(['ADMINISTRATOR'])) {

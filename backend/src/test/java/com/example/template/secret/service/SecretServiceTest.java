@@ -7,6 +7,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 
 import com.example.template.access.service.AccessControl;
 import com.example.template.folder.repository.FolderRepository;
@@ -38,6 +40,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.junit.jupiter.api.BeforeEach;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SecretService")
@@ -68,6 +71,13 @@ class SecretServiceTest {
     @InjectMocks
     private SecretService service;
 
+    
+    /** By default the caller may do everything; single tests take rights away with {@link #denied}. */
+    @BeforeEach
+    void allowEverything() {
+        lenient().when(accessControl.levelOf(any(), any())).thenReturn(AccessLevel.MANAGE);
+    }
+
     private static Secret storedSecret(String name, String encryptedValue) {
         var secret = new Secret();
         secret.setVaultId(VAULT_ID);
@@ -84,7 +94,9 @@ class SecretServiceTest {
     }
 
     private void denied(AccessLevel level) {
-        doThrow(new ApiException(ErrorCode.FORBIDDEN)).when(accessControl).require(USER, VAULT, level);
+        doThrow(new ApiException(ErrorCode.FORBIDDEN))
+                .when(accessControl)
+                .require(eq(USER), any(ResourceRef.class), eq(level));
     }
 
     private static ErrorCode codeOf(Throwable exception) {
@@ -99,7 +111,7 @@ class SecretServiceTest {
 
         var secrets = service.list(USER, VAULT_ID);
 
-        verify(accessControl).require(USER, VAULT, AccessLevel.READ);
+        verify(accessControl).requireEntry(USER, VAULT_ID);
         assertThat(secrets).singleElement().satisfies(secret -> assertThat(secret.name()).isEqualTo("Database"));
         verify(envelopeEncryption, never()).decrypt(any(), any());
     }
@@ -107,7 +119,7 @@ class SecretServiceTest {
     @Test
     @DisplayName("someone without access to the vault cannot list its secrets")
     void list_withoutAccess_isForbidden() {
-        denied(AccessLevel.READ);
+        doThrow(new ApiException(ErrorCode.FORBIDDEN)).when(accessControl).requireEntry(USER, VAULT_ID);
 
         assertThatThrownBy(() -> service.list(USER, VAULT_ID)).extracting(SecretServiceTest::codeOf)
                 .isEqualTo(ErrorCode.FORBIDDEN);
@@ -249,8 +261,8 @@ class SecretServiceTest {
         var moved = service.move(
                 USER, VAULT_ID, secret.requireId(), new MoveSecretRequest(targetVaultId, targetFolderId));
 
-        verify(accessControl).require(USER, VAULT, AccessLevel.MANAGE);
-        verify(accessControl).require(USER, targetVaultRef, AccessLevel.WRITE);
+        verify(accessControl).require(USER, new ResourceRef(ResourceType.SECRET, secret.requireId()), AccessLevel.MANAGE);
+        verify(accessControl).require(USER, new ResourceRef(ResourceType.FOLDER, targetFolderId), AccessLevel.WRITE);
         verify(envelopeEncryption).ensureKey(targetVaultRef);
         assertThat(moved.vaultId()).isEqualTo(targetVaultId);
         assertThat(moved.folderId()).isEqualTo(targetFolderId);
@@ -315,10 +327,77 @@ class SecretServiceTest {
     @DisplayName("deleting needs MANAGE — a writer cannot delete")
     void delete_withoutManage_isForbidden() {
         denied(AccessLevel.MANAGE);
+        var secret = storedSecret("Temp", "ENCRYPTED");
+        when(secretRepository.findByIdAndVaultId(secret.requireId(), VAULT_ID)).thenReturn(Optional.of(secret));
 
-        assertThatThrownBy(() -> service.delete(USER, VAULT_ID, UUID.randomUUID()))
+        assertThatThrownBy(() -> service.delete(USER, VAULT_ID, secret.requireId()))
                 .extracting(SecretServiceTest::codeOf)
                 .isEqualTo(ErrorCode.FORBIDDEN);
-        verify(secretRepository, never()).delete(any());
+        verify(secretRepository, never()).delete(any(Secret.class));
     }
+
+    @Test
+    @DisplayName("searching q matches plaintext name, description, and tags case-insensitively")
+    void list_queryMatchesNameDescriptionAndTagsCaseInsensitively() {
+        var s1 = storedSecret("AWS Root Key", "ENC_1");
+        s1.setDescription("Primary IAM credential for billing");
+        s1.setTags("aws,prod");
+
+        var s2 = storedSecret("GitHub Deploy Token", "ENC_2");
+        s2.setDescription("Used by CI runners");
+        s2.setTags("ci,github");
+
+        when(secretRepository.findAllByVaultIdOrderByNameAsc(VAULT_ID)).thenReturn(List.of(s1, s2));
+
+        // Matches name (case-insensitive)
+        assertThat(service.list(USER, VAULT_ID, "aws root", null, null, false))
+                .singleElement()
+                .satisfies(s -> assertThat(s.name()).isEqualTo("AWS Root Key"));
+
+        // Matches description (case-insensitive)
+        assertThat(service.list(USER, VAULT_ID, "BILLING", null, null, false))
+                .singleElement()
+                .satisfies(s -> assertThat(s.name()).isEqualTo("AWS Root Key"));
+
+        // Matches tag substring (case-insensitive)
+        assertThat(service.list(USER, VAULT_ID, "RUNNERS", null, null, false))
+                .singleElement()
+                .satisfies(s -> assertThat(s.name()).isEqualTo("GitHub Deploy Token"));
+
+        verify(envelopeEncryption, never()).decrypt(any(), any());
+    }
+
+    @Test
+    @DisplayName("filtering by tag matches exact normalized tags only")
+    void list_tagFilterMatchesExactNormalizedTag() {
+        var s1 = storedSecret("Prod DB", "ENC_1");
+        s1.setTags("prod,postgres");
+
+        var s2 = storedSecret("Staging DB", "ENC_2");
+        s2.setTags("production-like,postgres");
+
+        when(secretRepository.findAllByVaultIdOrderByNameAsc(VAULT_ID)).thenReturn(List.of(s1, s2));
+
+        var result = service.list(USER, VAULT_ID, null, "  PROD  ", null, false);
+
+        assertThat(result).singleElement().satisfies(s -> assertThat(s.name()).isEqualTo("Prod DB"));
+        verify(envelopeEncryption, never()).decrypt(any(), any());
+    }
+
+    @Test
+    @DisplayName("searching for text present only in encrypted value returns empty list without decrypting")
+    void list_queryMatchingOnlyEncryptedValue_returnsEmptyAndNeverDecrypts() {
+        var secret = storedSecret("Vault Secret", "CIPHERTEXT_SUPER_SECRET_PASSWORD_123");
+        secret.setDescription("Internal service token");
+        secret.setTags("internal");
+
+        when(secretRepository.findAllByVaultIdOrderByNameAsc(VAULT_ID)).thenReturn(List.of(secret));
+
+        var result = service.list(USER, VAULT_ID, "SUPER_SECRET_PASSWORD", null, null, false);
+
+        assertThat(result).isEmpty();
+        verify(envelopeEncryption, never()).decrypt(any(), any());
+    }
+
+
 }

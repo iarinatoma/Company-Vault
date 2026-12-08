@@ -30,7 +30,13 @@ public class RefreshTokenService {
         this.properties = properties;
     }
 
-    public record IssuedRefreshToken(String rawToken, RefreshToken entity) {}
+    public record IssuedRefreshToken(String rawToken, RefreshToken entity) {
+        /** Never prints the raw token. */
+        @Override
+        public String toString() {
+            return "IssuedRefreshToken[rawToken=***, entityId=" + entity.getId() + "]";
+        }
+    }
 
     /**
      * Starts a new session (login): the token expires one refresh TTL from now.

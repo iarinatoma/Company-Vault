@@ -11,4 +11,12 @@ public record TokenPairResponse(
         String accessToken,
         String tokenType,
         long expiresInSeconds,
-        @JsonIgnore String refreshToken) implements LoginResult {}
+        @JsonIgnore String refreshToken) implements LoginResult {
+
+    /** Never prints either token. */
+    @Override
+    public String toString() {
+        return "TokenPairResponse[accessToken=***, tokenType=" + tokenType + ", expiresInSeconds=" + expiresInSeconds
+                + ", refreshToken=***]";
+    }
+}

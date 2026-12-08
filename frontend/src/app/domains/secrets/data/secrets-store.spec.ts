@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { provideTestBackend } from '@app-testing/test-backend';
 import { Folder, Secret } from '@app/secrets/models/secret';
-import { SecretsStore } from './secrets-store';
+import { REVEAL_TIMEOUT_MS, SecretsStore } from './secrets-store';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 const BASE = '/api/v1/vaults/vault-1/secrets';
@@ -13,6 +13,7 @@ const SECRET: Secret = {
   vaultId: 'vault-1',
   folderId: null,
   name: 'Database',
+  type: 'API_KEY',
   description: 'Primary DB',
   tags: ['prod', 'db'],
   expiresAt: null,
@@ -20,6 +21,7 @@ const SECRET: Secret = {
   updatedByEmail: 'owner@example.com',
   createdAt: '2026-11-22T20:00:00Z',
   updatedAt: '2026-11-22T20:00:00Z',
+  accessLevel: 'MANAGE',
 };
 
 const FOLDER: Folder = {
@@ -30,6 +32,7 @@ const FOLDER: Folder = {
   createdByEmail: 'owner@example.com',
   createdAt: '2026-11-23T10:00:00Z',
   updatedAt: '2026-11-23T10:00:00Z',
+  accessLevel: 'MANAGE',
 };
 
 describe('SecretsStore', () => {
@@ -76,7 +79,7 @@ describe('SecretsStore', () => {
     const shown = store.reveal('secret-1');
     http.expectOne(`${BASE}/secret-1/value`).flush({ value: 's3cr3t' });
     await shown;
-    expect(store.revealed().get('secret-1')).toBe('s3cr3t');
+    expect(store.revealed().get('secret-1')?.value).toBe('s3cr3t');
 
     store.hide('secret-1');
     expect(store.revealed().has('secret-1')).toBe(false);
@@ -158,5 +161,85 @@ describe('SecretsStore', () => {
     http.expectOne({ method: 'GET', url: BASE }).flush([]);
     http.expectOne({ method: 'GET', url: FOLDERS_BASE }).flush([FOLDER]);
     expect(await removed).toBe(true);
+  });
+
+
+  it('matches search query against description case-insensitively', () => {
+    store.setSearchQuery('PRIMARY db');
+    expect(store.filteredItems()).toEqual([SECRET]);
+
+    store.setSearchQuery('nonexistent description');
+    expect(store.filteredItems()).toEqual([]);
+  });
+
+  it('never matches revealed secret values when searching', async () => {
+    const shown = store.reveal('secret-1');
+    http.expectOne(`${BASE}/secret-1/value`).flush({ value: 'top-secret-password-999' });
+    await shown;
+    expect(store.revealed().get('secret-1')?.value).toBe('top-secret-password-999');
+
+    store.setSearchQuery('top-secret-password-999');
+    expect(store.filteredItems()).toEqual([]);
+  });
+
+  it('keeps the revealed fields with the value and forgets both when hidden', async () => {
+    const fields = { username: 'alice', url: 'https://mail.example.com', customFields: [] };
+    const shown = store.reveal('secret-1');
+    http.expectOne(`${BASE}/secret-1/value`).flush({ value: 'pa55word', fields });
+    await shown;
+    expect(store.revealed().get('secret-1')).toEqual({ value: 'pa55word', fields });
+
+    store.hide('secret-1');
+    expect(store.revealed().has('secret-1')).toBe(false);
+  });
+
+  it('never matches revealed field values when searching', async () => {
+    const shown = store.reveal('secret-1');
+    http.expectOne(`${BASE}/secret-1/value`).flush({
+      value: 'pa55word',
+      fields: { username: 'alice-the-admin', url: null, customFields: [{ name: 'PIN', value: '9876' }] },
+    });
+    await shown;
+
+    store.setSearchQuery('alice-the-admin');
+    expect(store.filteredItems()).toEqual([]);
+    store.setSearchQuery('9876');
+    expect(store.filteredItems()).toEqual([]);
+  });
+
+  it('decrypts a value for copying without showing it', async () => {
+    const copied = store.fetchForCopy('secret-1');
+    http.expectOne(`${BASE}/secret-1/value`).flush({ value: 's3cr3t' });
+
+    expect((await copied)?.value).toBe('s3cr3t');
+    expect(store.revealed().has('secret-1')).toBe(false);
+  });
+
+  it('copies nothing when the server forbids revealing', async () => {
+    const copied = store.fetchForCopy('secret-1');
+    http
+      .expectOne(`${BASE}/secret-1/value`)
+      .flush({ code: 'FORBIDDEN' }, { status: 403, statusText: 'Forbidden' });
+
+    expect(await copied).toBeNull();
+    expect(store.saveError()).toBe('You are not allowed to do this.');
+  });
+
+  it('masks a shown value again after the reveal timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const shown = store.reveal('secret-1');
+      http.expectOne(`${BASE}/secret-1/value`).flush({ value: 's3cr3t' });
+      await shown;
+      expect(store.revealed().has('secret-1')).toBe(true);
+
+      vi.advanceTimersByTime(TestBed.inject(REVEAL_TIMEOUT_MS) - 1);
+      expect(store.revealed().has('secret-1')).toBe(true);
+
+      vi.advanceTimersByTime(1);
+      expect(store.revealed().has('secret-1')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

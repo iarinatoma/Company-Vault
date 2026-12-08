@@ -164,7 +164,7 @@ class VaultServiceTest {
     @DisplayName("a member lists only the vaults they can read")
     void list_asMember_returnsOnlyReadableVaults() {
         var readable = storedVault("Team");
-        when(accessControl.resourceIdsOf(MEMBER, ResourceType.VAULT, AccessLevel.READ))
+        when(accessControl.enterableVaultIds(MEMBER))
                 .thenReturn(Set.of(readable.requireId()));
         when(vaultRepository.findAllByIdInAndArchivedFalseOrderByNameAsc(Set.of(readable.requireId())))
                 .thenReturn(List.of(readable));
@@ -182,7 +182,7 @@ class VaultServiceTest {
     @Test
     @DisplayName("a member without any grant gets an empty list")
     void list_asMemberWithoutGrants_isEmpty() {
-        when(accessControl.resourceIdsOf(MEMBER, ResourceType.VAULT, AccessLevel.READ)).thenReturn(Set.of());
+        when(accessControl.enterableVaultIds(MEMBER)).thenReturn(Set.of());
 
         assertThat(vaultService.list(MEMBER)).isEmpty();
         verify(vaultRepository, never()).findAllByIdInAndArchivedFalseOrderByNameAsc(any());
@@ -194,7 +194,7 @@ class VaultServiceTest {
         UUID id = UUID.randomUUID();
         doThrow(new ApiException(ErrorCode.FORBIDDEN))
                 .when(accessControl)
-                .require(MEMBER, new ResourceRef(ResourceType.VAULT, id), AccessLevel.READ);
+                .requireEntry(MEMBER, id);
 
         assertThatThrownBy(() -> vaultService.get(MEMBER, id))
                 .extracting(exception -> ((ApiException) exception).errorCode())
@@ -303,7 +303,7 @@ class VaultServiceTest {
         order.verify(envelopeEncryption).deleteKey(resource);
         order.verify(secretRepository).deleteAllByVaultId(id);
         order.verify(folderRepository).deleteAllByVaultId(id);
-        order.verify(accessGrantRepository).deleteAllByResource(ResourceType.VAULT, id);
+        order.verify(accessControl).revokeAll(resource);
         order.verify(vaultRepository).deleteById(id);
     }
 
@@ -355,8 +355,8 @@ class VaultServiceTest {
         personal.setType(VaultType.PERSONAL);
         var resource = new ResourceRef(ResourceType.VAULT, personal.requireId());
         when(vaultRepository.findById(personal.requireId())).thenReturn(Optional.of(personal));
-        doThrow(new ApiException(ErrorCode.FORBIDDEN)).when(accessControl).require(ADMIN, resource, AccessLevel.READ);
-
+        doThrow(new ApiException(ErrorCode.FORBIDDEN)).when(accessControl).requireEntry(ADMIN, personal.requireId());
+        
         assertThatThrownBy(() -> vaultService.get(ADMIN, personal.requireId()))
                 .extracting(exception -> ((ApiException) exception).errorCode())
                 .isEqualTo(ErrorCode.FORBIDDEN);

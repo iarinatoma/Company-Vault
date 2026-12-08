@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Access levels granted to a whole group (spec 4.4): every member of the group gets at
+         least this level on the resource. Same shape as access_grants, but for a group. -->
+    <changeSet id="2026-12-07-16-00-create-group-access-grants" author="iarina-toma">
+        <createTable tableName="group_access_grants">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="group_id" type="uuid">
+                <constraints nullable="false"
+                             foreignKeyName="fk_group_access_grants_group"
+                             references="user_groups(id)"/>
+            </column>
+            <column name="resource_type" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resource_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="access_level" type="varchar(16)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="group_access_grants"
+                             columnNames="group_id, resource_type, resource_id"
+                             constraintName="uq_group_access_grants_group_resource"/>
+        <createIndex tableName="group_access_grants" indexName="ix_group_access_grants_resource">
+            <column name="resource_type"/>
+            <column name="resource_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

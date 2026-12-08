@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Groups of users managed by the admin (spec 4.4/4.7), e.g. "Backend Team" or "DevOps".
+         Group names are unique regardless of case. A membership is one user in one group;
+         deleting a group or a user deletes its memberships with it (ON DELETE CASCADE). -->
+    <changeSet id="2026-12-07-10-00-create-user-groups" author="mihai-dreghiciu">
+        <createTable tableName="user_groups">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="varchar(100)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="varchar(500)"/>
+            <column name="created_by" type="uuid"/>
+        </createTable>
+
+        <sql>
+            CREATE UNIQUE INDEX uq_user_groups_name_ci ON user_groups (lower(name));
+        </sql>
+
+        <createTable tableName="user_group_members">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="group_id" type="uuid">
+                <constraints nullable="false"
+                             foreignKeyName="fk_user_group_members_group"
+                             references="user_groups(id)"
+                             deleteCascade="true"/>
+            </column>
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"
+                             foreignKeyName="fk_user_group_members_user"
+                             references="users(id)"
+                             deleteCascade="true"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="user_group_members"
+                             columnNames="group_id, user_id"
+                             constraintName="uq_user_group_members_group_user"/>
+        <createIndex tableName="user_group_members" indexName="ix_user_group_members_user">
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>
