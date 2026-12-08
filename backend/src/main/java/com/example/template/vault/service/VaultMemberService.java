@@ -1,5 +1,7 @@
 package com.example.template.vault.service;
 
+import com.example.template.audit.model.AuditAction;
+import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.access.dto.ResourceMember;
 import com.example.template.access.service.AccessControl;
 import com.example.template.shared.error.ApiException;
@@ -46,16 +48,19 @@ public class VaultMemberService {
     private final UserRepository userRepository;
     private final AccessControl accessControl;
     private final GroupMembership groupMembership;
+    private final @Nullable AuditEventPublisher auditEvents;
 
     public VaultMemberService(
             VaultRepository vaultRepository,
             UserRepository userRepository,
             AccessControl accessControl,
-            GroupMembership groupMembership) {
+            GroupMembership groupMembership,
+            @Nullable AuditEventPublisher auditEvents) {
         this.vaultRepository = vaultRepository;
         this.userRepository = userRepository;
         this.accessControl = accessControl;
         this.groupMembership = groupMembership;
+        this.auditEvents = auditEvents;
     }
 
     /** "Who has access to this vault?" — sorted by e-mail. */
@@ -102,6 +107,7 @@ public class VaultMemberService {
         accessControl.revoke(userId, vault);
         accessControl.revokeInside(userId, vaultId);    
         log.info("User {} removed from vault {} by {}", userId, vaultId, principal.userId());
+        publishPermission(principal.userId(), vaultId, "user " + userId + " removed");
     }
 
 
@@ -146,6 +152,7 @@ public class VaultMemberService {
             accessControl.revokeInsideFromGroup(groupId, vaultId);
         }
         log.info("Group {} set to {} on vault {} by {}", groupId, level, vaultId, principal.userId());
+        publishPermission(principal.userId(), vaultId, "group " + groupId + " set to " + level);
         var name = groupMembership.namesOf(List.of(groupId)).getOrDefault(groupId, "");
         // The list (reloaded by the frontend) shows the full state, a temporary upgrade's fallback included.
         return new VaultGroupMemberResponse(groupId, name, level, level == AccessLevel.NO_ACCESS ? null : expiresAt, null);
@@ -158,6 +165,7 @@ public class VaultMemberService {
         accessControl.revokeFromGroup(groupId, vault);
         accessControl.revokeInsideFromGroup(groupId, vaultId);
         log.info("Group {} removed from vault {} by {}", groupId, vaultId, principal.userId());
+        publishPermission(principal.userId(), vaultId, "group " + groupId + " removed");
     }    
 
     private VaultMemberResponse setLevel(
@@ -175,6 +183,7 @@ public class VaultMemberService {
             accessControl.revokeInside(user.requireId(), vault.id());
         }
         log.info("User {} set to {} on vault {} by {}", user.requireId(), level, vault.id(), principal.userId());
+        publishPermission(principal.userId(), vault.id(), "user " + user.requireId() + " set to " + level);
         return new VaultMemberResponse(
                 user.requireId(), user.getEmail(), level, level == AccessLevel.NO_ACCESS ? null : expiresAt, null);
     }
@@ -203,6 +212,14 @@ public class VaultMemberService {
             }
             if (!accessControl.levelOf(principal, vault).includes(AccessLevel.MANAGE)) {
                 log.warn("Administrator {} manages the members of vault {} (access recovery)", principal.userId(), vaultId);
+                if (auditEvents != null) {
+                    auditEvents.publish(
+                            principal.userId(),
+                            AuditAction.ADMIN_ACTION,
+                            ResourceType.VAULT,
+                            vaultId,
+                            "administrator access recovery");
+                }
             }
             return vault;
         }
@@ -228,5 +245,11 @@ public class VaultMemberService {
         var ids = members.stream().map(ResourceMember::userId).toList();
         return userRepository.findAllById(ids).stream()
                 .collect(Collectors.toMap(User::requireId, User::getEmail));
+    }
+
+    private void publishPermission(UUID actorId, UUID vaultId, String details) {
+        if (auditEvents != null) {
+            auditEvents.publish(actorId, AuditAction.PERMISSION_CHANGED, ResourceType.VAULT, vaultId, details);
+        }
     }
 }

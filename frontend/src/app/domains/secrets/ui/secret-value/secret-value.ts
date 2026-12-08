@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { SecureClipboard } from '@app/secrets/data/secure-clipboard';
+import { SecretsClient } from '@app/secrets/data/secrets-client';
 import { RevealedSecret, SecretType } from '@app/secrets/models/secret';
 import { secretValueLabel, webUrl } from '@app/secrets/util/secret-fields';
 
@@ -15,10 +16,13 @@ import { secretValueLabel, webUrl } from '@app/secrets/util/secret-fields';
 })
 export class SecretValue {
   readonly type = input.required<SecretType>();
+  readonly vaultId = input<string | null>(null);
+  readonly secretId = input<string | null>(null);
   /** Null while masked; set only after an explicit "Show". */
   readonly revealed = input<RevealedSecret | null>(null);
 
   private readonly clipboard = inject(SecureClipboard);
+  private readonly secrets = inject(SecretsClient);
 
   protected readonly isLogin = computed(() => this.type() === 'LOGIN');
   protected readonly valueLabel = computed(() => secretValueLabel(this.type()));
@@ -29,5 +33,10 @@ export class SecretValue {
 
   protected copy(text: string): void {
     void this.clipboard.copy(text);
+    const vaultId = this.vaultId();
+    const secretId = this.secretId();
+    if (vaultId && secretId) {
+      void this.secrets.copy(vaultId, secretId).subscribe();
+    }
   }
 }

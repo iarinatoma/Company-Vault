@@ -1,5 +1,7 @@
 package com.example.template.access.service;
 
+import com.example.template.audit.model.AuditAction;
+import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.access.dto.AccessRequestResponse;
 import com.example.template.access.dto.CreateAccessRequestRequest;
 import com.example.template.access.model.AccessRequest;
@@ -51,18 +53,21 @@ public class AccessRequestService {
     private final VaultRepository vaultRepository;
     private final FolderRepository folderRepository;
     private final UserRepository userRepository;
+    private final @Nullable AuditEventPublisher auditEvents;
 
     public AccessRequestService(
             AccessRequestRepository requestRepository,
             AccessControl accessControl,
             VaultRepository vaultRepository,
             FolderRepository folderRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            @Nullable AuditEventPublisher auditEvents) {
         this.requestRepository = requestRepository;
         this.accessControl = accessControl;
         this.vaultRepository = vaultRepository;
         this.folderRepository = folderRepository;
         this.userRepository = userRepository;
+        this.auditEvents = auditEvents;
     }
 
     /** Asks for a level on a vault one is already in, or on a folder of it. */
@@ -104,6 +109,8 @@ public class AccessRequestService {
         saved.setStatus(AccessRequestStatus.PENDING);
         requestRepository.save(saved);
         log.info("User {} asked for {} on {} {}", principal.userId(), request.accessLevel(), resource.type(), resource.id());
+        publish(principal.userId(), AuditAction.PERMISSION_CHANGED, resource.type(), resource.id(),
+                "access request created");
         return toResponses(List.of(saved)).getFirst();
     }
 
@@ -124,6 +131,8 @@ public class AccessRequestService {
         request.setStatus(AccessRequestStatus.WITHDRAWN);
         request.setDecidedAt(Instant.now());
         log.info("User {} withdrew access request {}", principal.userId(), requestId);
+        publish(principal.userId(), AuditAction.ACCESS_REQUEST_WITHDRAWN, null, requestId,
+                "access request withdrawn");
         return toResponses(List.of(request)).getFirst();
     }
 
@@ -179,6 +188,8 @@ public class AccessRequestService {
         }
         close(request, AccessRequestStatus.APPROVED, principal);
         log.info("Access request {} approved by {}", requestId, principal.userId());
+        publish(principal.userId(), AuditAction.ACCESS_REQUEST_APPROVED, request.getResourceType(),
+                request.getResourceId(), "access request approved");
         return toResponses(List.of(request)).getFirst();
     }
 
@@ -188,7 +199,16 @@ public class AccessRequestService {
         var request = findDecidable(principal, requestId);
         close(request, AccessRequestStatus.DENIED, principal);
         log.info("Access request {} denied by {}", requestId, principal.userId());
+        publish(principal.userId(), AuditAction.ACCESS_REQUEST_DENIED, request.getResourceType(),
+                request.getResourceId(), "access request denied");
         return toResponses(List.of(request)).getFirst();
+    }
+
+    private void publish(UUID actorId, AuditAction action, @Nullable ResourceType targetType,
+                         @Nullable UUID targetId, String details) {
+        if (auditEvents != null) {
+            auditEvents.publish(actorId, action, targetType, targetId, details);
+        }
     }
 
     /** The vault a requested resource lies in: the vault itself, or the folder's vault. */

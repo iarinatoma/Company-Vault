@@ -1,5 +1,7 @@
 package com.example.template.vault.service;
 
+import com.example.template.audit.model.AuditAction;
+import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.access.service.AccessControl;
 import com.example.template.keys.service.EnvelopeEncryption;
 import com.example.template.shared.error.ApiException;
@@ -44,6 +46,7 @@ public class VaultService {
     private final EnvelopeEncryption envelopeEncryption;
     private final SecretRepository secretRepository;
     private final FolderRepository folderRepository;
+    private final @Nullable AuditEventPublisher auditEvents;
 
     public VaultService(
             VaultRepository vaultRepository,
@@ -51,13 +54,15 @@ public class VaultService {
             AccessControl accessControl,
             EnvelopeEncryption envelopeEncryption,
             SecretRepository secretRepository,
-            FolderRepository folderRepository) {
+            FolderRepository folderRepository,
+            @Nullable AuditEventPublisher auditEvents) {
         this.vaultRepository = vaultRepository;
         this.userRepository = userRepository;
         this.accessControl = accessControl;
         this.envelopeEncryption = envelopeEncryption;
         this.secretRepository = secretRepository;
         this.folderRepository = folderRepository;
+        this.auditEvents = auditEvents;
     }
 
     /**
@@ -109,6 +114,7 @@ public class VaultService {
         envelopeEncryption.ensureKey(resource);
         accessControl.grant(ownerId, resource, AccessLevel.MANAGE);
         log.info("{} vault {} created by {} with owner {}", type, vault.requireId(), creator.userId(), ownerId);
+        publish(creator.userId(), AuditAction.VAULT_CREATED, vault.requireId(), type + " vault created");
         return toResponse(vault, accessControl.levelOf(creator, resource));
     }
 
@@ -165,6 +171,7 @@ public class VaultService {
         vault.setName(request.name().strip());
         vault.setDescription(blankToNull(request.description()));
         vault = vaultRepository.save(vault);
+        publish(principal.userId(), AuditAction.VAULT_UPDATED, vault.requireId(), "vault metadata updated");
         return toResponse(vault, accessControl.levelOf(principal, resource));
     }
 
@@ -177,6 +184,7 @@ public class VaultService {
         requireNotPersonal(vault);
         vault.setArchived(true);
         vault = vaultRepository.save(vault);
+        publish(principal.userId(), AuditAction.VAULT_ARCHIVED, vault.requireId(), "vault archived");
         return toResponse(vault, accessControl.levelOf(principal, resource));
     }
 
@@ -197,6 +205,7 @@ public class VaultService {
         accessControl.revokeAll(resource);
         vaultRepository.deleteById(id);
         log.info("Vault {} permanently deleted by {}", id, principal.userId());
+        publish(principal.userId(), AuditAction.VAULT_DELETED, id, "vault permanently deleted");
     }
 
     /** Every user keeps exactly one personal vault, so it can be neither archived nor deleted. */
@@ -208,6 +217,12 @@ public class VaultService {
 
     private static ResourceRef refOf(Vault vault) {
         return new ResourceRef(ResourceType.VAULT, vault.requireId());
+    }
+
+    private void publish(UUID actorId, AuditAction action, UUID targetId, String details) {
+        if (auditEvents != null) {
+            auditEvents.publish(actorId, action, ResourceType.VAULT, targetId, details);
+        }
     }
 
     /** For a caller whose own level decides whether they can open the vault (create, rename, archive). */
