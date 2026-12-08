@@ -14,6 +14,7 @@ const vault = (accessLevel: Vault['accessLevel']): Vault => ({
   archived: false,
   createdAt: '2026-11-22T18:00:00Z',
   accessLevel,
+  canEnter: accessLevel !== 'NO_ACCESS',
 });
 
 const MANAGER = { userId: 'user-1', email: 'manager@example.com', accessLevel: 'MANAGE' as const };
@@ -93,4 +94,56 @@ describe('VaultDetailStore', () => {
     expect(await removed).toBe(false);
     expect(store.saveError()).toBe('A vault needs at least one member with MANAGE.');
   });
+
+
+  it('loads the groups with access and offers only the groups not added yet', async () => {
+    const loaded = store.load('vault-1', false);
+    http.expectOne('/api/v1/vaults/vault-1').flush(vault('MANAGE'));
+    await tick();
+    http.expectOne('/api/v1/vaults/vault-1/members').flush([MANAGER]);
+    await loaded;
+
+    const groups = store.loadGroups();
+    http
+      .expectOne('/api/v1/vaults/vault-1/members/groups')
+      .flush([{ groupId: 'g-1', name: 'Backend Team', accessLevel: 'READ' }]);
+    http.expectOne('/api/v1/vaults/vault-1/members/group-options').flush([
+      { id: 'g-1', name: 'Backend Team' },
+      { id: 'g-2', name: 'DevOps' },
+    ]);
+    await groups;
+
+    expect(store.groups().map((group) => group.name)).toEqual(['Backend Team']);
+    expect(store.addableGroups()).toEqual([{ id: 'g-2', name: 'DevOps' }]);
+  });
+
+  it('reloads the groups after giving a group access', async () => {
+    const loaded = store.load('vault-1', false);
+    http.expectOne('/api/v1/vaults/vault-1').flush(vault('MANAGE'));
+    await tick();
+    http.expectOne('/api/v1/vaults/vault-1/members').flush([MANAGER]);
+    await loaded;
+
+    const added = store.setGroupLevel('g-2', 'WRITE');
+    http
+      .expectOne({ method: 'PUT', url: '/api/v1/vaults/vault-1/members/groups/g-2' })
+      .flush({ groupId: 'g-2', name: 'DevOps', accessLevel: 'WRITE' });
+    await tick();
+    http
+      .expectOne({ method: 'GET', url: '/api/v1/vaults/vault-1/members/groups' })
+      .flush([{ groupId: 'g-2', name: 'DevOps', accessLevel: 'WRITE' }]);
+
+    expect(await added).toBe(true);
+    expect(store.groups()).toEqual([{ groupId: 'g-2', name: 'DevOps', accessLevel: 'WRITE' }]);
+  });
+
+  it('does not load groups for someone who cannot manage the vault', async () => {
+    const loaded = store.load('vault-1', false);
+    http.expectOne('/api/v1/vaults/vault-1').flush(vault('READ'));
+    await loaded;
+
+    await store.loadGroups();
+
+    expect(store.groups()).toEqual([]);
+  });  
 });

@@ -1,7 +1,6 @@
 package com.example.template.vault.service;
 
 import com.example.template.access.service.AccessControl;
-import com.example.template.access.repository.AccessGrantRepository;
 import com.example.template.keys.service.EnvelopeEncryption;
 import com.example.template.shared.error.ApiException;
 import com.example.template.shared.error.ErrorCode;
@@ -27,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.example.template.vault.dto.CreateProjectVaultRequest;
+import com.example.template.folder.repository.FolderRepository;
 
 /**
  * Vaults: creation, the list a user may see, and the metadata of one vault. Who may use a vault is
@@ -43,7 +43,7 @@ public class VaultService {
     private final AccessControl accessControl;
     private final EnvelopeEncryption envelopeEncryption;
     private final SecretRepository secretRepository;
-    private final AccessGrantRepository accessGrantRepository;
+    private final FolderRepository folderRepository;
 
     public VaultService(
             VaultRepository vaultRepository,
@@ -51,13 +51,13 @@ public class VaultService {
             AccessControl accessControl,
             EnvelopeEncryption envelopeEncryption,
             SecretRepository secretRepository,
-            AccessGrantRepository accessGrantRepository) {
+            FolderRepository folderRepository) {
         this.vaultRepository = vaultRepository;
         this.userRepository = userRepository;
         this.accessControl = accessControl;
         this.envelopeEncryption = envelopeEncryption;
         this.secretRepository = secretRepository;
-        this.accessGrantRepository = accessGrantRepository;
+        this.folderRepository = folderRepository;
     }
 
     /**
@@ -112,39 +112,52 @@ public class VaultService {
         return toResponse(vault, accessControl.levelOf(creator, resource));
     }
 
-    /** Admins: every active vault (metadata only). Everyone else: the active vaults they can read. */
+    /**
+     * Admins: every active general and project vault (metadata only) — other users' personal vaults
+     * stay private (spec 4.2). Everyone else: the active vaults they can read.
+     */
     @Transactional(readOnly = true)
     public List<VaultResponse> list(AuthPrincipal principal) {
+        var enterable = accessControl.enterableVaultIds(principal);
         List<Vault> vaults;
         if (principal.role() == Role.ADMINISTRATOR) {
-            vaults = vaultRepository.findAllByArchivedFalseOrderByNameAsc();
+            vaults = vaultRepository.findAllByArchivedFalseOrderByNameAsc().stream()
+                    .filter(vault -> vault.getType() != VaultType.PERSONAL || enterable.contains(vault.requireId()))
+                    .toList();
         } else {
-            var readable = accessControl.resourceIdsOf(principal, ResourceType.VAULT, AccessLevel.READ);
-            vaults = readable.isEmpty()
+            vaults = enterable.isEmpty()
                     ? List.of()
-                    : vaultRepository.findAllByIdInAndArchivedFalseOrderByNameAsc(readable);
+                    : vaultRepository.findAllByIdInAndArchivedFalseOrderByNameAsc(enterable);
         }
         return vaults.stream()
-                .map(vault -> toResponse(vault, accessControl.levelOf(principal, refOf(vault))))
+                .map(vault -> toResponse(
+                        vault, accessControl.levelOf(principal, refOf(vault)), enterable.contains(vault.requireId())))
                 .toList();
     }
 
-    /** One vault's metadata. Admins may always see it; everyone else needs at least READ. */
+    /**
+     * One vault's metadata. Admins may see any general or project vault; a personal vault — like
+     * every vault for everyone else — needs at least READ.
+     */
     @Transactional(readOnly = true)
     public VaultResponse get(AuthPrincipal principal, UUID id) {
         var resource = new ResourceRef(ResourceType.VAULT, id);
-        if (principal.role() != Role.ADMINISTRATOR) {
-            accessControl.require(principal, resource, AccessLevel.READ);
+        boolean admin = principal.role() == Role.ADMINISTRATOR;
+        if (!admin) {
+            accessControl.requireEntry(principal, id);
         }
         var vault = vaultRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.VAULT_NOT_FOUND));
-        return toResponse(vault, accessControl.levelOf(principal, resource));
+        if (admin && vault.getType() == VaultType.PERSONAL) {
+            accessControl.requireEntry(principal, id);
+        }
+        return toResponse(vault, accessControl.levelOf(principal, resource), accessControl.canEnter(principal, id));
     }
 
-    /** Renames a vault and updates its description. Needs WRITE and the vault must not be archived. */
+    /** Renames a vault and updates its description. Needs MANAGE and the vault must not be archived. */
     @Transactional
     public VaultResponse update(AuthPrincipal principal, UUID id, UpdateVaultRequest request) {
         var resource = new ResourceRef(ResourceType.VAULT, id);
-        accessControl.require(principal, resource, AccessLevel.WRITE);
+        accessControl.require(principal, resource, AccessLevel.MANAGE);
         var vault = vaultRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.VAULT_NOT_FOUND));
         if (vault.isArchived()) {
             throw new ApiException(ErrorCode.VAULT_ARCHIVED);
@@ -155,38 +168,54 @@ public class VaultService {
         return toResponse(vault, accessControl.levelOf(principal, resource));
     }
 
-    /** Archives a vault. Needs WRITE; archive is metadata-only and leaves the DEK intact. */
+    /** Archives a vault. Needs MANAGE because it makes the vault read-only for everyone; the DEK is kept. */
     @Transactional
     public VaultResponse archive(AuthPrincipal principal, UUID id) {
         var resource = new ResourceRef(ResourceType.VAULT, id);
-        accessControl.require(principal, resource, AccessLevel.WRITE);
+        accessControl.require(principal, resource, AccessLevel.MANAGE);
         var vault = vaultRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.VAULT_NOT_FOUND));
+        requireNotPersonal(vault);
         vault.setArchived(true);
         vault = vaultRepository.save(vault);
         return toResponse(vault, accessControl.levelOf(principal, resource));
     }
 
     /**
-     * Permanently deletes a vault. Needs MANAGE, deletes its DEK first, then ciphertext metadata
-     * and access grants. No rename or archive operation calls deleteKey.
+     * Permanently deletes a vault. Needs MANAGE. Deletes its DEK first, then secrets, folders and
+     * access grants, and finally the vault itself (folders reference the vault, so they go before it).
      */
     @Transactional
     public void delete(AuthPrincipal principal, UUID id) {
         var resource = new ResourceRef(ResourceType.VAULT, id);
         accessControl.require(principal, resource, AccessLevel.MANAGE);
-        vaultRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.VAULT_NOT_FOUND));
+        var vault = vaultRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.VAULT_NOT_FOUND));
+        requireNotPersonal(vault);
         envelopeEncryption.deleteKey(resource);
+        accessControl.revokeAllInside(id);
         secretRepository.deleteAllByVaultId(id);
-        accessGrantRepository.deleteAllByResource(ResourceType.VAULT, id);
+        folderRepository.deleteAllByVaultId(id);
+        accessControl.revokeAll(resource);
         vaultRepository.deleteById(id);
         log.info("Vault {} permanently deleted by {}", id, principal.userId());
+    }
+
+    /** Every user keeps exactly one personal vault, so it can be neither archived nor deleted. */
+    private static void requireNotPersonal(Vault vault) {
+        if (vault.getType() == VaultType.PERSONAL) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED);
+        }
     }
 
     private static ResourceRef refOf(Vault vault) {
         return new ResourceRef(ResourceType.VAULT, vault.requireId());
     }
 
+    /** For a caller whose own level decides whether they can open the vault (create, rename, archive). */
     private static VaultResponse toResponse(Vault vault, AccessLevel level) {
+        return toResponse(vault, level, level.includes(AccessLevel.READ));
+    }
+
+    private static VaultResponse toResponse(Vault vault, AccessLevel level, boolean canEnter) {
         return new VaultResponse(
                 vault.requireId(),
                 vault.getName(),
@@ -194,7 +223,8 @@ public class VaultService {
                 vault.getType(),
                 vault.isArchived(),
                 Objects.requireNonNull(vault.getCreatedAt()),
-                level);
+                level,
+                canEnter);
     }
 
     private static @Nullable String blankToNull(@Nullable String value) {

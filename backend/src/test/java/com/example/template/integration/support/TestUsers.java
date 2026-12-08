@@ -22,6 +22,16 @@ public final class TestUsers {
     public static final UUID AUTH_LOCKED_USER_ID = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000003");
     public static final String AUTH_LOCKED_USER_EMAIL = "auth-locked@test.local";
 
+    // datasets/share-links.yml
+    public static final UUID SHARE_MANAGER_ID = UUID.fromString("c1c1c1c1-0000-0000-0000-000000000001");
+    public static final String SHARE_MANAGER_EMAIL = "share-manager@test.local";
+    public static final UUID SHARE_READER_ID = UUID.fromString("c1c1c1c1-0000-0000-0000-000000000002");
+    public static final String SHARE_READER_EMAIL = "share-reader@test.local";
+    public static final UUID SHARE_OUTSIDER_ID = UUID.fromString("c1c1c1c1-0000-0000-0000-000000000003");
+    public static final String SHARE_OUTSIDER_EMAIL = "share-outsider@test.local";
+    /** The vault the manager holds MANAGE and the reader READ on. */
+    public static final UUID SHARE_VAULT_ID = UUID.fromString("c2c2c2c2-0000-0000-0000-000000000001");
+
     // datasets/user-users.yml
     public static final UUID ADMIN_ID = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000001");
     public static final String ADMIN_EMAIL = "users-admin@test.local";
@@ -29,6 +39,12 @@ public final class TestUsers {
     public static final String USER_A_EMAIL = "users-a@test.local";
     public static final UUID USER_B_ID = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000003");
     public static final String USER_B_EMAIL = "users-b@test.local";
+
+    // datasets/no-secrets-in-logs.yml
+    public static final UUID LOGS_USER_ID = UUID.fromString("e1e1e1e1-0000-0000-0000-000000000001");
+    public static final String LOGS_USER_EMAIL = "logs-user@test.local";
+    /** The vault the user holds MANAGE on. */
+    public static final UUID LOGS_VAULT_ID = UUID.fromString("e2e2e2e2-0000-0000-0000-000000000001");
 
     // datasets/access-grants.yml
     public static final UUID ACCESS_WRITER_ID = UUID.fromString("cccccccc-0000-0000-0000-000000000001");
@@ -63,6 +79,17 @@ public final class TestUsers {
     public static final String MEMBERS_PO_EMAIL = "members-po@test.local";
     /** The project vault the manager holds MANAGE on. */
     public static final UUID MEMBERS_VAULT_ID = UUID.fromString("f5f5f5f5-0000-0000-0000-000000000001");
+
+
+    // datasets/groups.yml
+    public static final UUID GROUPS_ADMIN_ID = UUID.fromString("d1d1d1d1-0000-0000-0000-000000000001");
+    public static final String GROUPS_ADMIN_EMAIL = "groups-admin@test.local";
+    public static final UUID GROUPS_MEMBER_ID = UUID.fromString("d1d1d1d1-0000-0000-0000-000000000002");
+    public static final String GROUPS_MEMBER_EMAIL = "groups-member@test.local";
+    public static final UUID GROUPS_COLLEAGUE_ID = UUID.fromString("d1d1d1d1-0000-0000-0000-000000000003");
+    public static final String GROUPS_COLLEAGUE_EMAIL = "groups-colleague@test.local";
+    /** The seeded group; the member is in it, the colleague is not. */
+    public static final UUID GROUPS_TEAM_ID = UUID.fromString("d2d2d2d2-0000-0000-0000-000000000001");
 
 
     // datasets/secrets.yml

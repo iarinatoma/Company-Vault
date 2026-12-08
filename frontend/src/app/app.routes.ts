@@ -27,6 +27,12 @@ export const routes: Routes = [
       import('@app/account/feature-reset-password/reset-password').then((m) => m.ResetPassword),
   },
   {
+    // a one-time share link opens for anyone holding it, signed in or not
+    path: 'share',
+    loadComponent: () =>
+      import('@app/share/feature-open-share-link/open-share-link').then((m) => m.OpenShareLink),
+  },
+  {
     path: 'home',
     canActivate: [authGuard],
     loadChildren: () => import('@app/home/home.routes').then((m) => m.homeRoutes),
@@ -35,6 +41,12 @@ export const routes: Routes = [
     path: 'vaults',
     canActivate: [authGuard],
     loadChildren: () => import('@app/vaults/vaults.routes').then((m) => m.vaultsRoutes),
+  },
+  {
+    path: 'groups',
+    canActivate: [roleGuard],
+    data: { roles: ['ADMINISTRATOR'] satisfies Role[] },
+    loadChildren: () => import('@app/groups/groups.routes').then((m) => m.groupsRoutes),
   },
   {
     path: 'admin',

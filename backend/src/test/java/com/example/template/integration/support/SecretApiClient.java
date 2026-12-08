@@ -37,6 +37,15 @@ public class SecretApiClient {
         return exchange(HttpMethod.POST, base(vaultId), accessToken, body);
     }
 
+    public ResponseEntity<JsonNode> createIn(
+            @Nullable String accessToken, String vaultId, String folderId, String name, String value) {
+        var body = new HashMap<String, @Nullable Object>();
+        body.put("name", name);
+        body.put("value", value);
+        body.put("folderId", folderId);
+        return exchange(HttpMethod.POST, base(vaultId), accessToken, body);
+    }
+
     public ResponseEntity<JsonNode> update(
             @Nullable String accessToken, String vaultId, String secretId, String name, @Nullable String value) {
         var body = new HashMap<String, @Nullable Object>();
@@ -47,6 +56,11 @@ public class SecretApiClient {
 
     public ResponseEntity<JsonNode> delete(@Nullable String accessToken, String vaultId, String secretId) {
         return exchange(HttpMethod.DELETE, base(vaultId) + "/" + secretId, accessToken, null);
+    }
+
+    
+    public ResponseEntity<JsonNode> access(@Nullable String accessToken, String vaultId, String secretId) {
+        return exchange(HttpMethod.GET, base(vaultId) + "/" + secretId + "/access", accessToken, null);
     }
 
     private static String base(String vaultId) {

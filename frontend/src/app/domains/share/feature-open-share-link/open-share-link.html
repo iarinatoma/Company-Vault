@@ -1,0 +1,55 @@
+<section class="mx-auto max-w-lg space-y-4">
+  <div>
+    <h1 class="text-2xl font-semibold tracking-tight" i18n="@@openShare.title">Shared secret</h1>
+    <p class="mt-1 text-sm text-slate-600" i18n="@@openShare.subtitle">Someone shared a secret with you through a one-time link.</p>
+  </div>
+
+  <div class="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+    @switch (store.state()) {
+      @case ('missing') {
+        <p class="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800" role="alert" i18n="@@openShare.missing">This link is incomplete. Please open the full link you received.</p>
+      }
+      @case ('invalid') {
+        <p class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert" i18n="@@openShare.invalid">This link is invalid, has expired or has already been used.</p>
+      }
+      @case ('opened') {
+        @if (store.secret(); as secret) {
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="font-medium text-slate-900">{{ secret.name }}</p>
+            <span class="rounded bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">{{ typeLabel(secret.type) }}</span>
+          </div>
+
+          <app-secret-value [type]="secret.type" [revealed]="store.revealed()" />
+
+          @if (clipboard.notice(); as notice) {
+            <p class="rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800" role="status">{{ notice }}</p>
+          }
+
+          @if (secret.remainingViews === 0) {
+            <p class="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800" i18n="@@openShare.lastView">That was the last view: the link no longer works. Copy what you need now.</p>
+          } @else {
+            <p class="text-xs text-slate-500">
+              <ng-container i18n="@@openShare.viewsLeft">Views left:</ng-container> {{ secret.remainingViews }}
+              · <ng-container i18n="@@openShare.until">valid until</ng-container> {{ secret.expiresAt | date: 'medium' }}
+            </p>
+          }
+        }
+      }
+      @default {
+        <p class="text-sm text-slate-600" i18n="@@openShare.warning">Opening the link uses up one of its views. Open it only when you are ready to copy the secret.</p>
+
+        @if (store.error(); as message) {
+          <p class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ message }}</p>
+        }
+
+        <button
+          type="button"
+          class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+          [disabled]="store.state() === 'opening'"
+          (click)="open()"
+          i18n="@@openShare.open"
+        >Show secret</button>
+      }
+    }
+  </div>
+</section>

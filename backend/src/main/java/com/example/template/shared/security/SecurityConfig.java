@@ -71,6 +71,9 @@ public class SecurityConfig {
                             // refresh and logout authenticate by cookie alone
                             .requestMatchers(HttpMethod.POST, "/api/v*/auth/refresh", "/api/v*/auth/logout")
                             .permitAll()
+                            // a one-time share link opens without an account; the token is the key
+                            .requestMatchers(HttpMethod.POST, "/api/v*/share-links/redeem")
+                            .permitAll()
                             .requestMatchers("/actuator/health")
                             .permitAll();
                     if (springdocEnabled) {

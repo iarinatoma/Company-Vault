@@ -101,6 +101,29 @@ environment, use an SMTP provider with a verified sender domain, and configure
 `SMTP_STARTTLS`, `EMAIL_FROM`, and `PASSWORD_SETUP_LINK_BASE_URL` in the deployment environment.
 Never commit provider credentials. The frontend submits only the email address and provides
 the password setup page at the configured link URL.
+
+### Secret types
+
+Every secret has a `type`: `LOGIN`, `API_KEY` (the default), `NOTE` or `CUSTOM`. `value` is always
+the main value (the password of a login, the key or token, the text of a note) and is encrypted
+with the vault's data key. A `LOGIN` can also have `fields.username` and `fields.url`, and every
+type can have up to 20 custom key-value fields in `fields.customFields`. These fields are stored as
+JSON in `secrets.encrypted_fields`, encrypted with the same data key. Only the type is plain
+metadata, so the secret list shows it without decrypting anything. Only the explicit reveal,
+`GET /api/v1/vaults/{vaultId}/secrets/{secretId}/value`, returns `value` and `fields`. On an edit,
+a missing `type` or `fields` keeps the current one. Secrets created before secret types existed
+are `API_KEY` without fields.
+
+### Groups
+
+Administrators manage groups of users (e.g. "Backend Team", "DevOps") under `/api/v1/groups`:
+list, create, rename and delete groups, and add or remove members via
+`/api/v1/groups/{groupId}/members`. Every endpoint answers 403 for anyone but an administrator.
+Group names are unique regardless of case. Deleting a group or a user also deletes the
+memberships; the users themselves stay. Other features read memberships through
+`GroupMembership` (`groupIdsOf(userId)`, `memberIdsOf(groupId)`), and deleting a group publishes
+`GroupDeletedEvent` so they can clean up what they keep for it.
+
 ### Key rotation
 
 **Master key.** Only the wrapped DEKs and the TOTP secrets are encrypted directly with the master
@@ -122,6 +145,29 @@ wrapped with the master key. The caller saves the returned ciphertexts in the sa
 a failure keeps the old DEK. Rotate a vault's DEK when someone with access to it leaves or a
 compromise is suspected. There is no endpoint yet: the secrets feature calls it, because only it
 knows the vault's ciphertexts.
+
+### Password generator
+
+`GET /api/v1/password-generator?length=20&lowercase=true&uppercase=true&digits=true&symbols=true`
+(any signed-in user; all parameters optional, defaults shown) returns a random password from
+`SecureRandom`, its entropy in bits (length × log2 of the character pool) and a strength label:
+`WEAK` (< 40 bits), `FAIR` (< 60), `STRONG` (< 80), `VERY_STRONG`. The length must be 8–128 and
+at least one character set must be on; every chosen set appears at least once. The password is
+only in the response body: it is never stored or logged.
+
+### One-time share links
+
+Someone with MANAGE on the vault creates a link for one secret with
+`POST /api/v1/vaults/{vaultId}/secrets/{secretId}/share-links` and `{ "expiresInMinutes", "maxViews" }`
+(5 minutes to 7 days, 1 to 10 views). The response holds a 256-bit random token exactly once;
+only its SHA-256 hash is stored. Anyone holding the token opens the link without an account via
+`POST /api/v1/share-links/redeem` with `{ "token" }` in the body (never in the URL; the frontend
+keeps it in the URL fragment, which browsers do not send to the server). Each opening uses up one
+view in a single SQL statement, so parallel requests cannot exceed the limit; unknown, expired,
+used-up and revoked links all answer `404 SHARE_LINK_INVALID`. The redeem endpoint is
+rate-limited like the login. Links are listed (never with their token) and revoked under the same
+path, deleted together with their secret, and cleaned up every hour once they can no longer open.
+
 ## Commands
 
 ```bash
@@ -145,6 +191,28 @@ db/changelog/changes/ Liquibase, one table per file, datetime-named
 The values in `application.properties` are for local development only. For other environments
 override them with environment variables or a git-ignored `.env` / `.env-prod` file
 (`spring.config.import`). A committed real secret is an incident, not a cleanup.
+
+
+### No secret values in logs
+
+Logs contain ids, e-mail addresses and what happened — never a password, secret value, token or key:
+
+- Every record that carries one (requests with passwords or secret values, revealed values,
+  generated passwords, token responses, reset and setup links, the JWT secret and the master keys)
+  prints `***` in its `toString()`, so a framework that logs it at DEBUG cannot leak it.
+- `application.properties` keeps SQL parameter values (`org.hibernate.orm.jdbc.bind` and `extract`
+  off, `spring.jpa.show-sql=false`) and request bodies (`spring.mvc.log-request-details=false`,
+  `org.springframework.web.servlet.mvc.method.annotation` at INFO) out of the logs, even when DEBUG
+  is switched on elsewhere.
+- A malformed JSON body is answered with `400 VALIDATION_FAILED` and is not logged: the parser's
+  message can quote parts of the body.
+- `NoSecretsInLogsIT` runs login, creating, revealing and changing a secret, the password generator
+  and a malformed request with DEBUG logging on, and checks that no plaintext reaches the log.
+
+A new DTO or event with a sensitive component overrides `toString()` the same way and is added to
+`NoSecretsInToStringTest`.
+
+Dreghiciu Mihai-Dan
 
 
 

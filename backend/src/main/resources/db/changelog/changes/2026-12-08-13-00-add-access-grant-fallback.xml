@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Temporary upgrades ("temporary elevation", spec 4.4): READ without end, then WRITE until a day,
+         falls back to READ afterwards. The fallback keeps its own end (a contractor's READ until the
+         20th stays until the 20th). NULL fallback_level: no upgrade, the grant simply ends. -->
+    <changeSet id="2026-12-08-13-00-add-access-grant-fallback" author="iarina-toma">
+        <addColumn tableName="access_grants">
+            <column name="fallback_level" type="varchar(16)"/>
+            <column name="fallback_expires_at" type="timestamptz"/>
+        </addColumn>
+        <addColumn tableName="group_access_grants">
+            <column name="fallback_level" type="varchar(16)"/>
+            <column name="fallback_expires_at" type="timestamptz"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

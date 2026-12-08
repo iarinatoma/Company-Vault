@@ -1,9 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
-import { Folder, MoveSecretInput, Secret, SecretInput } from '@app/secrets/models/secret';
+import { Folder, MoveSecretInput, RevealedSecret, Secret, SecretInput } from '@app/secrets/models/secret';
 import { FoldersClient } from './folders-client';
 import { SecretsClient } from './secrets-client';
+
+/** How long a shown value stays visible before it is masked again. */
+export const REVEAL_TIMEOUT_MS = new InjectionToken<number>('REVEAL_TIMEOUT_MS', {
+  providedIn: 'root',
+  factory: () => 60 * 1000,
+});
 
 type Status = 'idle' | 'loading' | 'saving';
 export type FolderSelection = 'ALL' | 'ROOT' | string;
@@ -11,19 +17,23 @@ export type FolderSelection = 'ALL' | 'ROOT' | string;
 /**
  * State of one vault's folders and secrets. Provided by the panel component (not root),
  * so revealed values live only as long as that page and are never shared with another vault.
+ * A shown value is masked again after `REVEAL_TIMEOUT_MS`.
  */
 @Injectable()
 export class SecretsStore {
   private readonly client = inject(SecretsClient);
   private readonly foldersClient = inject(FoldersClient);
+  private readonly revealTimeoutMs = inject(REVEAL_TIMEOUT_MS);
   private vaultId: string | null = null;
+  /** Secret id → timer that masks the shown value again. */
+  private readonly hideTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   private readonly _items = signal<readonly Secret[]>([]);
   private readonly _folders = signal<readonly Folder[]>([]);
   private readonly _selectedFolder = signal<FolderSelection>('ALL');
   private readonly _searchQuery = signal('');
   private readonly _selectedTag = signal<string | null>(null);
-  private readonly _revealed = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly _revealed = signal<ReadonlyMap<string, RevealedSecret>>(new Map());
   private readonly _status = signal<Status>('idle');
   private readonly _loadError = signal<string | null>(null);
   private readonly _saveError = signal<string | null>(null);
@@ -33,7 +43,7 @@ export class SecretsStore {
   readonly selectedFolder = this._selectedFolder.asReadonly();
   readonly searchQuery = this._searchQuery.asReadonly();
   readonly selectedTag = this._selectedTag.asReadonly();
-  /** Secret id → decrypted value, only for the secrets the user chose to show. */
+  /** Secret id → decrypted value and fields, only for the secrets the user chose to show. */
   readonly revealed = this._revealed.asReadonly();
   readonly loadError = this._loadError.asReadonly();
   readonly saveError = this._saveError.asReadonly();
@@ -51,7 +61,7 @@ export class SecretsStore {
     return [...tags].sort((a, b) => a.localeCompare(b));
   });
 
-  /** Client-side filtered view for instant feedback alongside backend metadata search. */
+  /** Client-side filtered view over plain-text metadata only (name, description, tags) — never secret values. */
   readonly filteredItems = computed(() => {
     const folder = this._selectedFolder();
     const query = this._searchQuery().trim().toLowerCase();
@@ -63,8 +73,9 @@ export class SecretsStore {
       if (tag && !(secret.tags ?? []).includes(tag)) return false;
       if (query !== '') {
         const inName = secret.name.toLowerCase().includes(query);
+        const inDescription = (secret.description ?? '').toLowerCase().includes(query);
         const inTags = (secret.tags ?? []).some((t) => t.toLowerCase().includes(query));
-        if (!inName && !inTags) return false;
+        if (!inName && !inDescription && !inTags) return false;
       }
       return true;
     });
@@ -72,9 +83,14 @@ export class SecretsStore {
 
   readonly rootSecretCount = computed(() => this._items().filter((s) => s.folderId === null).length);
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.stopHideTimers());
+  }
+
   async load(vaultId: string): Promise<void> {
     this.vaultId = vaultId;
     this._items.set([]);
+    this.stopHideTimers();
     this._revealed.set(new Map());
     this._selectedFolder.set('ALL');
     this._searchQuery.set('');
@@ -117,14 +133,35 @@ export class SecretsStore {
     if (this.vaultId === null) return;
     this._saveError.set(null);
     try {
-      const value = await firstValueFrom(this.client.reveal(this.vaultId, secretId));
-      this._revealed.update((values) => new Map(values).set(secretId, value));
+      const revealed = await firstValueFrom(this.client.reveal(this.vaultId, secretId));
+      this._revealed.update((values) => new Map(values).set(secretId, revealed));
+      this.startHideTimer(secretId);
     } catch (error) {
       this._saveError.set(describe(error));
     }
   }
 
+  /**
+   * Decrypts one secret for "Copy" without showing it: the value goes to the clipboard only and
+   * stays masked in the list. Null (with an error message) if the server refuses.
+   */
+  async fetchForCopy(secretId: string): Promise<RevealedSecret | null> {
+    if (this.vaultId === null) return null;
+    this._saveError.set(null);
+    try {
+      return await firstValueFrom(this.client.reveal(this.vaultId, secretId));
+    } catch (error) {
+      this._saveError.set(describe(error));
+      return null;
+    }
+  }
+
   hide(secretId: string): void {
+    const timer = this.hideTimers.get(secretId);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      this.hideTimers.delete(secretId);
+    }
     this._revealed.update((values) => {
       const next = new Map(values);
       next.delete(secretId);
@@ -169,6 +206,17 @@ export class SecretsStore {
 
   clearSaveError(): void {
     this._saveError.set(null);
+  }
+
+  private startHideTimer(secretId: string): void {
+    const previous = this.hideTimers.get(secretId);
+    if (previous !== undefined) clearTimeout(previous);
+    this.hideTimers.set(secretId, setTimeout(() => this.hide(secretId), this.revealTimeoutMs));
+  }
+
+  private stopHideTimers(): void {
+    for (const timer of this.hideTimers.values()) clearTimeout(timer);
+    this.hideTimers.clear();
   }
 
   private async write(action: (vaultId: string) => Observable<unknown>): Promise<boolean> {

@@ -1,0 +1,145 @@
+<section class="space-y-6">
+  <header class="flex items-center justify-between">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight" i18n="@@groups.title">Groups</h1>
+      <p class="mt-1 text-sm text-slate-500" i18n="@@groups.subtitle">Groups of users, e.g. a team. Access to vaults can later be given to a whole group.</p>
+    </div>
+    <button
+      type="button"
+      class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+      (click)="openCreate()"
+      i18n="@@groups.new"
+    >New group</button>
+  </header>
+
+  @if (store.loadError(); as message) {
+    <p class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ message }}</p>
+  }
+  @if (store.saveError(); as message) {
+    @if (editing() === null && deleting() === null) {
+      <p class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ message }}</p>
+    }
+  }
+
+  <div class="grid grid-cols-1 gap-6 md:grid-cols-3">
+    <!-- Group list -->
+    <div class="rounded-xl border border-slate-200 bg-white shadow-sm">
+      @if (store.groups().length === 0) {
+        <p class="px-4 py-6 text-sm text-slate-500" i18n="@@groups.empty">No groups yet.</p>
+      } @else {
+        <ul class="divide-y divide-slate-200">
+          @for (group of store.groups(); track group.id) {
+            <li>
+              <button
+                type="button"
+                class="flex w-full items-center justify-between gap-2 px-4 py-3 text-left hover:bg-slate-50"
+                [class.bg-indigo-50]="store.selectedId() === group.id"
+                [attr.aria-pressed]="store.selectedId() === group.id"
+                (click)="select(group)"
+              >
+                <span class="min-w-0">
+                  <span class="block truncate font-medium text-slate-900">{{ group.name }}</span>
+                  @if (group.description) {
+                    <span class="block truncate text-xs text-slate-500">{{ group.description }}</span>
+                  }
+                </span>
+                <span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">👥 {{ group.memberCount }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+
+    <!-- Selected group -->
+    <div class="rounded-xl border border-slate-200 bg-white shadow-sm md:col-span-2">
+      @if (store.selected(); as group) {
+        <div class="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 px-6 py-4">
+          <div class="min-w-0">
+            <h2 class="truncate text-lg font-semibold">{{ group.name }}</h2>
+            @if (group.description) {
+              <p class="mt-1 text-sm text-slate-600">{{ group.description }}</p>
+            }
+          </div>
+          <div class="flex gap-3 text-sm">
+            <button type="button" class="font-medium text-slate-600 hover:text-slate-900" (click)="openRename(group)" i18n="@@groups.rename">Rename</button>
+            <button type="button" class="font-medium text-red-600 hover:text-red-500" (click)="openDelete(group)" i18n="@@groups.delete">Delete</button>
+          </div>
+        </div>
+
+        <div class="px-6 py-4">
+          <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500" i18n="@@groups.membersTitle">Members</h3>
+
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <label for="group-add-member" class="sr-only" i18n="@@groups.chooseUserLabel">User to add</label>
+            <select
+              id="group-add-member"
+              class="min-w-56 flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              [value]="userToAdd()"
+              (change)="onUserToAddChange($event)"
+            >
+              <option value="" i18n="@@groups.chooseUser">Choose a user…</option>
+              @for (user of addableUsers(); track user.id) {
+                <option [value]="user.id">{{ user.email }}</option>
+              }
+            </select>
+            <button
+              type="button"
+              class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+              [disabled]="userToAdd() === '' || store.saving()"
+              (click)="addMember()"
+              i18n="@@groups.add"
+            >Add</button>
+          </div>
+
+          @if (store.members().length === 0) {
+            <p class="mt-4 text-sm text-slate-500" i18n="@@groups.noMembers">This group has no members yet.</p>
+          } @else {
+            <ul class="mt-4 divide-y divide-slate-200 rounded-md border border-slate-200">
+              @for (member of store.members(); track member.userId) {
+                <li class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                  <span class="truncate text-slate-800">{{ member.email }}</span>
+                  <button
+                    type="button"
+                    class="shrink-0 font-medium text-red-600 hover:text-red-500 disabled:opacity-60"
+                    [disabled]="store.saving()"
+                    (click)="removeMember(member.userId)"
+                    i18n="@@groups.remove"
+                  >Remove</button>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      } @else {
+        <p class="px-6 py-6 text-sm text-slate-500" i18n="@@groups.selectHint">Choose a group on the left to see and change its members.</p>
+      }
+    </div>
+  </div>
+</section>
+
+@if (editing() !== null) {
+  <app-group-form
+    [group]="editTarget()"
+    [saving]="store.saving()"
+    [error]="store.saveError()"
+    (submitted)="save($event)"
+    (closed)="editing.set(null)"
+  />
+}
+
+@if (deleting(); as group) {
+  <app-confirm-dialog
+    [heading]="deleteHeading"
+    [confirmLabel]="deleteLabel"
+    [cancelLabel]="cancelLabel"
+    [busy]="store.saving()"
+    [error]="store.saveError()"
+    (confirmed)="confirmDelete()"
+    (closed)="deleting.set(null)"
+  >
+    <p class="text-sm text-slate-600">
+      <strong>{{ group.name }}</strong> <ng-container i18n="@@groups.deleteBody">will be deleted. Its members keep their accounts.</ng-container>
+    </p>
+  </app-confirm-dialog>
+}
