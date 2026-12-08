@@ -22,7 +22,6 @@ export type AuditAction =
   | 'USER_UPDATED'
   | 'USER_DELETED'
   | 'EXPORT'
-  | 'EXPORTED'
   | 'ADMIN_ACTION'
   | 'ACCESS_REQUEST_APPROVED'
   | 'ACCESS_REQUEST_DENIED'

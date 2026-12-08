@@ -16,6 +16,7 @@ export class Audit {
 
   readonly items = signal<readonly AuditEvent[]>([]);
   readonly loading = signal(false);
+  readonly exporting = signal(false);
   readonly error = signal<string | null>(null);
   readonly page = signal<PageInfo>({
     size: 20,
@@ -36,7 +37,7 @@ export class Audit {
     'SECRET_MOVED', 'SECRET_DELETED', 'SHARED', 'SHARE_LINK_REVOKED',
     'SHARE_LINK_REDEEMED', 'PERMISSION_CHANGED',
     'VAULT_CREATED', 'VAULT_UPDATED', 'VAULT_ARCHIVED', 'VAULT_DELETED',
-    'USER_CREATED', 'USER_UPDATED', 'USER_DELETED', 'EXPORT', 'EXPORTED', 'ADMIN_ACTION',
+    'USER_CREATED', 'USER_UPDATED', 'USER_DELETED', 'EXPORT', 'ADMIN_ACTION',
     'TWO_FACTOR_CHALLENGE', 'TWO_FACTOR_FAILED',
     'ACCESS_REQUEST_APPROVED', 'ACCESS_REQUEST_DENIED', 'ACCESS_REQUEST_WITHDRAWN',
     'GROUP_CREATED', 'GROUP_UPDATED', 'GROUP_DELETED',
@@ -77,16 +78,21 @@ export class Audit {
   }
 
   async exportCsv(): Promise<void> {
+    this.exporting.set(true);
+    this.error.set(null);
     try {
       const blob = await firstValueFrom(this.client.exportCsv(this.filters()));
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
+      const today = new Date().toISOString().slice(0, 10);
       link.href = url;
-      link.download = 'audit-events.csv';
+      link.download = `audit-events-${today}.csv`;
       link.click();
       URL.revokeObjectURL(url);
     } catch {
       this.error.set('Audit logs could not be exported.');
+    } finally {
+      this.exporting.set(false);
     }
   }
 
