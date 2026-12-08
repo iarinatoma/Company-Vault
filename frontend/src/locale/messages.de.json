@@ -365,6 +365,20 @@
     "folderAccess.err.folderNotFound": "Dieser Ordner existiert nicht mehr.",
     "folderAccess.err.forbidden": "Sie benötigen MANAGE auf diesem Ordner, um den Zugriff zu ändern.",
     "folderAccess.err.unreachable": "Der Server ist nicht erreichbar.",
-    "folderAccess.err.generic": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut."  
+    "folderAccess.err.generic": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
+    "secrets.access": "Zugriff",
+    "secretAccess.title": "Wer hat Zugriff auf",
+    "secretAccess.hint": "Alle, die dieses Secret sehen können, mit ihrer wirksamen Stufe und deren Herkunft. Ändern können Sie den Zugriff im Tresor oder im Ordner.",
+    "secretAccess.loading": "Wird geladen…",
+    "secretAccess.empty": "Niemand hat Zugriff auf dieses Secret.",
+    "secretAccess.fromSecret": "direkt auf diesem Secret",
+    "secretAccess.fromFolder": "vom Ordner",
+    "secretAccess.fromVault": "vom Tresor",
+    "secretAccess.viaGroup": "über Gruppe",
+    "secretAccess.close": "Schließen",
+    "secretAccess.err.forbidden": "Sie benötigen MANAGE auf diesem Secret, um zu sehen, wer Zugriff hat.",
+    "secretAccess.err.notFound": "Dieses Secret existiert nicht mehr.",
+    "secretAccess.err.unreachable": "Der Server ist nicht erreichbar.",
+    "secretAccess.err.generic": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut."   
   }
 }

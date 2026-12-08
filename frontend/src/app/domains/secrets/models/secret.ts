@@ -83,6 +83,19 @@ export interface Folder {
   readonly accessLevel: AccessLevel;
 }
 
+/** Where someone's level on a secret comes from: the secret itself, its folder or the vault. */
+export type AccessSource = 'SECRET' | 'FOLDER' | 'VAULT';
+
+/** One row of "who has access to this secret?" (spec 4.4). */
+export interface SecretAccess {
+  readonly userId: string;
+  readonly email: string;
+  readonly accessLevel: AccessLevel;
+  readonly grantedOn: AccessSource;
+  /** The group that gives this level; null when it is the user's own grant. */
+  readonly viaGroup: string | null;
+}
+
 export interface FolderInput {
   readonly name: string;
 }
