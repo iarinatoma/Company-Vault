@@ -61,6 +61,18 @@ export class VaultDetailStore {
   }
 
 
+  /** Reloads members and groups after a change made elsewhere on the page (e.g. an approved access request). */
+  async reloadMembers(): Promise<void> {
+    const vault = this._vault();
+    if (vault === null || !this._canManageMembers()) return;
+    try {
+      this._members.set(await firstValueFrom(this.client.members(vault.id)));
+      await this.loadGroups();
+    } catch (error) {
+      this._saveError.set(describe(error));
+    }
+  }
+
   /** Loads the groups with access and the group picker — only for managers and administrators. */
   async loadGroups(): Promise<void> {
     const vault = this._vault();

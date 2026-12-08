@@ -22,6 +22,9 @@
             @if (member.expiresAt) {
               <p class="text-xs text-amber-700">
                 <ng-container i18n="@@folderAccess.until">until</ng-container> {{ member.expiresAt | date: 'mediumDate' }}
+                @if (member.thenLevel) {
+                  · <ng-container i18n="@@folderAccess.thenLevel">then</ng-container> {{ member.thenLevel }}
+                }
               </p>
             }
           </div>
@@ -119,6 +122,9 @@
             @if (group.expiresAt) {
               <p class="text-xs text-amber-700">
                 <ng-container i18n="@@folderAccess.groupUntil">until</ng-container> {{ group.expiresAt | date: 'mediumDate' }}
+                @if (group.thenLevel) {
+                  · <ng-container i18n="@@folderAccess.groupThenLevel">then</ng-container> {{ group.thenLevel }}
+                }
               </p>
             }
           </div>

@@ -8,6 +8,7 @@ import { AccessLevel, hasAccess } from '@app/shared/auth/models/access';
 import { VaultDetailStore } from '@app/vaults/data/vault-detail-store';
 import { VaultGroupMember, VaultMember } from '@app/vaults/models/vault';
 import { SecretsPanel } from '@app/secrets/ui/secrets-panel/secrets-panel';
+import { AccessRequestsPanel } from '@app/vaults/ui/access-requests-panel/access-requests-panel';
 import { toDateInput, todayAsDateInput, untilEndOfDay } from '@app/vaults/util/expiry';
 
 interface MemberFormModel {
@@ -18,7 +19,7 @@ interface MemberFormModel {
 /** One vault: its metadata and, for managers and administrators, who has access (spec 4.4). */
 @Component({
   selector: 'app-vault-detail',
-  imports: [DatePipe, RouterLink, FormField, ConfirmDialog, SecretsPanel],
+  imports: [DatePipe, RouterLink, FormField, ConfirmDialog, SecretsPanel, AccessRequestsPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './vault-detail.html',
 })

@@ -55,6 +55,10 @@
       <p class="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-600" i18n="@@vaultDetail.noSecretAccess">You have no access to this vault's secrets.</p>
     }
 
+    @if (vault.type !== 'PERSONAL' && (vault.canEnter || isAdmin())) {
+      <app-access-requests-panel [vault]="vault" [isAdmin]="isAdmin()" (decided)="store.reloadMembers()" />
+    }
+
     @if (store.canManageMembers() && vault.type !== 'PERSONAL') {
       <div class="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="border-b border-slate-200 px-6 py-4">
@@ -72,6 +76,9 @@
                 @if (member.expiresAt) {
                   <p class="text-xs text-amber-700">
                     <ng-container i18n="@@vaultDetail.until">until</ng-container> {{ member.expiresAt | date: 'mediumDate' }}
+                    @if (member.thenLevel) {
+                      · <ng-container i18n="@@vaultDetail.thenLevel">then</ng-container> {{ member.thenLevel }}
+                    }
                   </p>
                 }
               </div>
@@ -174,6 +181,9 @@
                 @if (group.expiresAt) {
                   <p class="text-xs text-amber-700">
                     <ng-container i18n="@@vaultDetail.groupUntil">until</ng-container> {{ group.expiresAt | date: 'mediumDate' }}
+                    @if (group.thenLevel) {
+                      · <ng-container i18n="@@vaultDetail.groupThenLevel">then</ng-container> {{ group.thenLevel }}
+                    }
                   </p>
                 }
               </div>
