@@ -26,6 +26,26 @@
             }
           </div>
           <div class="flex shrink-0 items-center gap-2">
+            <input
+              type="date"
+              class="rounded-md border border-slate-300 px-2 py-1 text-sm"
+              [min]="today"
+              [value]="toDateInput(member.expiresAt)"
+              [disabled]="saving()"
+              (change)="changeUserUntil(member, $event)"
+              title="Access until (empty: no end)"
+              i18n-title="@@folderAccess.changeUntil"
+            />
+            @if (member.expiresAt) {
+              <button
+                type="button"
+                class="text-sm text-slate-500 hover:text-slate-800 disabled:opacity-60"
+                [disabled]="saving()"
+                (click)="clearUserUntil(member)"
+                title="Remove the time limit"
+                i18n-title="@@folderAccess.clearUntil"
+              >✕</button>
+            }
             <select
               class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
               [value]="member.accessLevel"
@@ -103,6 +123,26 @@
             }
           </div>
           <div class="flex shrink-0 items-center gap-2">
+            <input
+              type="date"
+              class="rounded-md border border-slate-300 px-2 py-1 text-sm"
+              [min]="today"
+              [value]="toDateInput(group.expiresAt)"
+              [disabled]="saving()"
+              (change)="changeGroupUntil(group, $event)"
+              title="Access until (empty: no end)"
+              i18n-title="@@folderAccess.changeGroupUntil"
+            />
+            @if (group.expiresAt) {
+              <button
+                type="button"
+                class="text-sm text-slate-500 hover:text-slate-800 disabled:opacity-60"
+                [disabled]="saving()"
+                (click)="clearGroupUntil(group)"
+                title="Remove the time limit"
+                i18n-title="@@folderAccess.clearGroupUntil"
+              >✕</button>
+            }
             <select
               class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
               [value]="group.accessLevel"

@@ -76,6 +76,26 @@
                 }
               </div>
               <div class="flex shrink-0 items-center gap-2">
+                <input
+                  type="date"
+                  class="rounded-md border border-slate-300 px-2 py-1 text-sm"
+                  [min]="today"
+                  [value]="toDateInput(member.expiresAt)"
+                  [disabled]="store.saving() || vault.archived"
+                  (change)="changeMemberUntil(member, $event)"
+                  title="Access until (empty: no end)"
+                  i18n-title="@@vaultDetail.changeUntil"
+                />
+                @if (member.expiresAt) {
+                  <button
+                    type="button"
+                    class="text-sm text-slate-500 hover:text-slate-800 disabled:opacity-60"
+                    [disabled]="store.saving() || vault.archived"
+                    (click)="clearMemberUntil(member)"
+                    title="Remove the time limit"
+                    i18n-title="@@vaultDetail.clearUntil"
+                  >✕</button>
+                }
                 <select
                   class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
                   [value]="member.accessLevel"
@@ -158,6 +178,26 @@
                 }
               </div>
               <div class="flex shrink-0 items-center gap-2">
+                <input
+                  type="date"
+                  class="rounded-md border border-slate-300 px-2 py-1 text-sm"
+                  [min]="today"
+                  [value]="toDateInput(group.expiresAt)"
+                  [disabled]="store.saving() || vault.archived"
+                  (change)="changeGroupUntil(group, $event)"
+                  title="Access until (empty: no end)"
+                  i18n-title="@@vaultDetail.changeGroupUntil"
+                />
+                @if (group.expiresAt) {
+                  <button
+                    type="button"
+                    class="text-sm text-slate-500 hover:text-slate-800 disabled:opacity-60"
+                    [disabled]="store.saving() || vault.archived"
+                    (click)="clearGroupUntil(group)"
+                    title="Remove the time limit"
+                    i18n-title="@@vaultDetail.clearGroupUntil"
+                  >✕</button>
+                }
                 <select
                   class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
                   [value]="group.accessLevel"

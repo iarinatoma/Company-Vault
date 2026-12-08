@@ -5,7 +5,7 @@ import { firstValueFrom, Observable } from 'rxjs';
 import { AccessLevel } from '@app/shared/auth/models/access';
 import { FolderAccessClient } from '@app/vaults/data/folder-access-client';
 import { GroupOption, VaultGroupMember, VaultMember } from '@app/vaults/models/vault';
-import { todayAsDateInput, untilEndOfDay } from '@app/vaults/util/expiry';
+import { toDateInput, todayAsDateInput, untilEndOfDay } from '@app/vaults/util/expiry';
 
 /**
  * Who has their own access on one folder (spec 4.4): users and groups whose level here overrides
@@ -46,6 +46,7 @@ export class FolderAccessDialog implements OnInit {
   protected readonly newUserUntil = signal('');
   protected readonly newGroupUntil = signal('');
   protected readonly today = todayAsDateInput();
+  protected readonly toDateInput = toDateInput;
 
   async ngOnInit(): Promise<void> {
     try {
@@ -83,6 +84,22 @@ export class FolderAccessDialog implements OnInit {
     if (!ok) select.value = member.accessLevel;
   }
 
+  /** A new last day for a user (keeps the level); an empty date removes the time limit. */
+  protected async changeUserUntil(member: VaultMember, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const until = untilEndOfDay(input.value);
+    const ok = await this.run(() =>
+      this.client.updateUser(this.vaultId(), this.folderId(), member.userId, member.accessLevel, until),
+    );
+    if (!ok) input.value = toDateInput(member.expiresAt);
+  }
+
+  protected clearUserUntil(member: VaultMember): Promise<boolean> {
+    return this.run(() =>
+      this.client.updateUser(this.vaultId(), this.folderId(), member.userId, member.accessLevel, null),
+    );
+  }
+
   protected removeUser(member: VaultMember): Promise<boolean> {
     return this.run(() => this.client.removeUser(this.vaultId(), this.folderId(), member.userId));
   }
@@ -110,6 +127,22 @@ export class FolderAccessDialog implements OnInit {
       this.client.setGroupLevel(this.vaultId(), this.folderId(), group.groupId, level, group.expiresAt),
     );
     if (!ok) select.value = group.accessLevel;
+  }
+
+  /** A new last day for a group (keeps the level); an empty date removes the time limit. */
+  protected async changeGroupUntil(group: VaultGroupMember, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const until = untilEndOfDay(input.value);
+    const ok = await this.run(() =>
+      this.client.setGroupLevel(this.vaultId(), this.folderId(), group.groupId, group.accessLevel, until),
+    );
+    if (!ok) input.value = toDateInput(group.expiresAt);
+  }
+
+  protected clearGroupUntil(group: VaultGroupMember): Promise<boolean> {
+    return this.run(() =>
+      this.client.setGroupLevel(this.vaultId(), this.folderId(), group.groupId, group.accessLevel, null),
+    );
   }
 
   protected removeGroup(group: VaultGroupMember): Promise<boolean> {

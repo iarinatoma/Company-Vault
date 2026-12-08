@@ -8,7 +8,7 @@ import { AccessLevel, hasAccess } from '@app/shared/auth/models/access';
 import { VaultDetailStore } from '@app/vaults/data/vault-detail-store';
 import { VaultGroupMember, VaultMember } from '@app/vaults/models/vault';
 import { SecretsPanel } from '@app/secrets/ui/secrets-panel/secrets-panel';
-import { todayAsDateInput, untilEndOfDay } from '@app/vaults/util/expiry';
+import { toDateInput, todayAsDateInput, untilEndOfDay } from '@app/vaults/util/expiry';
 
 interface MemberFormModel {
   email: string;
@@ -40,6 +40,7 @@ export class VaultDetail implements OnInit {
   protected readonly newMemberUntil = signal('');
   protected readonly newGroupUntil = signal('');
   protected readonly today = todayAsDateInput();
+  protected readonly toDateInput = toDateInput;
   protected readonly renaming = signal(false);
   protected readonly archiving = signal(false);
   protected readonly deleting = signal(false);
@@ -88,6 +89,19 @@ export class VaultDetail implements OnInit {
     if (!(await this.store.updateMember(member.userId, level, member.expiresAt))) select.value = member.accessLevel;
   }
 
+  /** A new last day for a member (keeps the level); an empty date removes the time limit. */
+  protected async changeMemberUntil(member: VaultMember, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const until = untilEndOfDay(input.value);
+    if (!(await this.store.updateMember(member.userId, member.accessLevel, until))) {
+      input.value = toDateInput(member.expiresAt);
+    }
+  }
+
+  protected clearMemberUntil(member: VaultMember): Promise<boolean> {
+    return this.store.updateMember(member.userId, member.accessLevel, null);
+  }
+
   protected openRemove(member: VaultMember): void {
     this.store.clearSaveError();
     this.removing.set(member);
@@ -114,6 +128,19 @@ export class VaultDetail implements OnInit {
     const level = select.value as AccessLevel;
     if (level === group.accessLevel) return;
     if (!(await this.store.setGroupLevel(group.groupId, level, group.expiresAt))) select.value = group.accessLevel;
+  }
+
+  /** A new last day for a group (keeps the level); an empty date removes the time limit. */
+  protected async changeGroupUntil(group: VaultGroupMember, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const until = untilEndOfDay(input.value);
+    if (!(await this.store.setGroupLevel(group.groupId, group.accessLevel, until))) {
+      input.value = toDateInput(group.expiresAt);
+    }
+  }
+
+  protected clearGroupUntil(group: VaultGroupMember): Promise<boolean> {
+    return this.store.setGroupLevel(group.groupId, group.accessLevel, null);
   }
 
   protected openRemoveGroup(group: VaultGroupMember): void {

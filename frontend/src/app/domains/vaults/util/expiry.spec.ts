@@ -1,4 +1,4 @@
-import { todayAsDateInput, untilEndOfDay } from './expiry';
+import { toDateInput, todayAsDateInput, untilEndOfDay } from './expiry';
 
 describe('expiry', () => {
   it('turns a day into the end of that day, local time', () => {
@@ -16,6 +16,11 @@ describe('expiry', () => {
   it('gives null (no end) for an empty or invalid date', () => {
     expect(untilEndOfDay('')).toBeNull();
     expect(untilEndOfDay('not-a-date')).toBeNull();
+  });
+
+  it('shows a stored time limit as its day again, and nothing for no limit', () => {
+    expect(toDateInput(untilEndOfDay('2026-12-15'))).toBe('2026-12-15');
+    expect(toDateInput(null)).toBe('');
   });
 
   it('formats today for the date input', () => {
