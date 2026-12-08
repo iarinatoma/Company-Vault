@@ -41,6 +41,13 @@ export class SecretsClient {
       .pipe(map((response) => ({ value: response.value, fields: normalizeFields(response.fields) })));
   }
 
+  copy(vaultId: string, secretId: string): Observable<void> {
+    return this.http.post<void>(
+      `${this.url(vaultId)}/${encodeURIComponent(secretId)}/copy`,
+      {},
+    );
+  }
+
   create(vaultId: string, input: SecretInput): Observable<Secret> {
     return this.http.post<Secret>(this.url(vaultId), input);
   }

@@ -1,5 +1,7 @@
 package com.example.template.secret.service;
 
+import com.example.template.audit.model.AuditAction;
+import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.access.service.AccessControl;
 import com.example.template.folder.repository.FolderRepository;
 import com.example.template.keys.service.EnvelopeEncryption;
@@ -34,6 +36,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,7 +58,9 @@ public class SecretService {
     private final UserRepository userRepository;
     private final AccessControl accessControl;
     private final EnvelopeEncryption envelopeEncryption;
+    private final @Nullable AuditEventPublisher auditEvents;
 
+    @Autowired
     public SecretService(
             SecretRepository secretRepository,
             FolderRepository folderRepository,
@@ -63,12 +68,24 @@ public class SecretService {
             UserRepository userRepository,
             AccessControl accessControl,
             EnvelopeEncryption envelopeEncryption) {
+        this(secretRepository, folderRepository, vaultRepository, userRepository, accessControl, envelopeEncryption, null);
+    }
+
+    public SecretService(
+            SecretRepository secretRepository,
+            FolderRepository folderRepository,
+            VaultRepository vaultRepository,
+            UserRepository userRepository,
+            AccessControl accessControl,
+            EnvelopeEncryption envelopeEncryption,
+            @Nullable AuditEventPublisher auditEvents) {
         this.secretRepository = secretRepository;
         this.folderRepository = folderRepository;
         this.vaultRepository = vaultRepository;
         this.userRepository = userRepository;
         this.accessControl = accessControl;
         this.envelopeEncryption = envelopeEncryption;
+        this.auditEvents = auditEvents;
     }
 
     /**
@@ -116,8 +133,17 @@ public class SecretService {
         accessControl.require(principal, secretRef(secretId), AccessLevel.READ);
         var vault = vaultRef(vaultId);
         log.info("Secret {} in vault {} revealed by {}", secretId, vaultId, principal.userId());
+        publish(principal, AuditAction.SECRET_VIEWED, secretId, vaultId, "secret value revealed");
         String value = envelopeEncryption.decrypt(vault, secret.getEncryptedValue());
         return new SecretValueResponse(value, decryptFields(vault, secret));
+    }
+
+    @Transactional(readOnly = true)
+    public void copy(AuthPrincipal principal, UUID vaultId, UUID secretId) {
+        accessControl.requireEntry(principal, vaultId);
+        var secret = find(vaultId, secretId);
+        accessControl.require(principal, secretRef(secretId), AccessLevel.READ);
+        publish(principal, AuditAction.SECRET_COPIED, secret.requireId(), vaultId, "secret value copied");
     }
 
     @Transactional
@@ -146,6 +172,7 @@ public class SecretService {
         secret = secretRepository.save(secret);
 
         log.info("Secret {} created in vault {} by {}", secret.requireId(), vaultId, principal.userId());
+        publish(principal, AuditAction.SECRET_CREATED, secret.requireId(), vaultId, "secret created");
         return toResponse(secret, levelOn(principal, secret.requireId()), emailsOf(List.of(secret)));
     }
 
@@ -185,6 +212,7 @@ public class SecretService {
         secret = secretRepository.saveAndFlush(secret);
 
         log.info("Secret {} in vault {} updated by {}", secretId, vaultId, principal.userId());
+        publish(principal, AuditAction.SECRET_UPDATED, secretId, vaultId, "secret updated");
         return toResponse(secret, levelOn(principal, secretId), emailsOf(List.of(secret)));
     }
 
@@ -217,6 +245,7 @@ public class SecretService {
                     request.targetFolderId(),
                     sourceVaultId,
                     principal.userId());
+            publish(principal, AuditAction.SECRET_MOVED, secretId, sourceVaultId, "secret moved within vault");
             return toResponse(secret, levelOn(principal, secretId), emailsOf(List.of(secret)));
         }
 
@@ -252,6 +281,8 @@ public class SecretService {
                 destinationVaultId,
                 request.targetFolderId(),
                 principal.userId());
+        publish(principal, AuditAction.SECRET_MOVED, secretId, destinationVaultId,
+                "secret moved between vaults");
         return toResponse(secret, levelOn(principal, secretId), emailsOf(List.of(secret)));
     }
 
@@ -265,6 +296,7 @@ public class SecretService {
         accessControl.revokeAll(secretRef(secretId));
         secretRepository.delete(secret);
         log.info("Secret {} in vault {} deleted by {}", secretId, vaultId, principal.userId());
+        publish(principal, AuditAction.SECRET_DELETED, secretId, vaultId, "secret deleted");
     }
 
     /**
@@ -375,6 +407,24 @@ public class SecretService {
 
     private static ResourceRef secretRef(UUID secretId) {
         return new ResourceRef(ResourceType.SECRET, secretId);
+    }
+
+    private void publish(
+            AuthPrincipal principal,
+            AuditAction action,
+            UUID targetId,
+            UUID projectId,
+            String details) {
+        if (auditEvents != null) {
+            auditEvents.publish(
+                    principal.userId(),
+                    principal.email(),
+                    action,
+                    ResourceType.SECRET,
+                    targetId,
+                    projectId,
+                    details);
+        }
     }
 
     /** The caller's effective level on one secret (inherited from its folder and vault unless overridden). */

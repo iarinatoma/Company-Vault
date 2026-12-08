@@ -149,7 +149,9 @@ export class SecretsStore {
     if (this.vaultId === null) return null;
     this._saveError.set(null);
     try {
-      return await firstValueFrom(this.client.reveal(this.vaultId, secretId));
+      const revealed = await firstValueFrom(this.client.reveal(this.vaultId, secretId));
+      await firstValueFrom(this.client.copy(this.vaultId, secretId));
+      return revealed;
     } catch (error) {
       this._saveError.set(describe(error));
       return null;

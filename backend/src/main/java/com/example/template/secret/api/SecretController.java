@@ -63,6 +63,16 @@ public class SecretController {
         return secretService.reveal(principal, vaultId, secretId);
     }
 
+    @PostMapping(path = "/{secretId}/copy", version = "1")
+    @PreAuthorize("isAuthenticated()")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void copy(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID vaultId,
+            @PathVariable UUID secretId) {
+        secretService.copy(principal, vaultId, secretId);
+    }
+
     @Operation(
             summary = "Create a secret",
             description = "Needs WRITE on the vault, which must not be archived. The value is encrypted with the "

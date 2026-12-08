@@ -1,5 +1,7 @@
 package com.example.template.auth.service;
 
+import com.example.template.audit.model.AuditAction;
+import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.auth.dto.LoginRequest;
 import com.example.template.auth.dto.LoginResult;
 import com.example.template.auth.dto.TokenPairResponse;
@@ -21,6 +23,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -46,6 +49,7 @@ public class AuthService {
     private final TotpService totpService;
     private final ConsumedTwoFactorTokenRepository consumedTwoFactorTokenRepository;
     private final AppSecurityProperties properties;
+    private final @Nullable AuditEventPublisher auditEvents;
 
     public AuthService(
             UserRepository userRepository,
@@ -57,6 +61,22 @@ public class AuthService {
             TotpService totpService,
             ConsumedTwoFactorTokenRepository consumedTwoFactorTokenRepository,
             AppSecurityProperties properties) {
+        this(userRepository, passwordEncoder, jwtService, refreshTokenService, loginAttemptService,
+                sessionRevoker, totpService, consumedTwoFactorTokenRepository, properties, null);
+    }
+
+    @Autowired
+    public AuthService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            RefreshTokenService refreshTokenService,
+            LoginAttemptService loginAttemptService,
+            SessionRevoker sessionRevoker,
+            TotpService totpService,
+            ConsumedTwoFactorTokenRepository consumedTwoFactorTokenRepository,
+            AppSecurityProperties properties,
+            @Nullable AuditEventPublisher auditEvents) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -66,6 +86,7 @@ public class AuthService {
         this.totpService = totpService;
         this.consumedTwoFactorTokenRepository = consumedTwoFactorTokenRepository;
         this.properties = properties;
+        this.auditEvents = auditEvents;
     }
 
     /**
@@ -78,6 +99,7 @@ public class AuthService {
         if (user == null) {
             passwordEncoder.matches(request.password(), DUMMY_HASH);
             log.warn("Login failed for {}: unknown identifier (INVALID_CREDENTIALS)", request.email());
+            publish(null, request.email(), AuditAction.LOGIN_FAILED, "unknown identifier");
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
         boolean passwordMatches = passwordEncoder.matches(request.password(), user.getPasswordHash());
@@ -87,10 +109,12 @@ public class AuthService {
                 loginAttemptService.recordFailure(user.requireId());
             }
             log.warn("Login failed for {}: wrong password (INVALID_CREDENTIALS)", request.email());
+            publish(user.requireId(), user.getEmail(), AuditAction.LOGIN_FAILED, "wrong password");
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
         if (locked) {
             log.warn("Login failed for {}: account locked (INVALID_CREDENTIALS)", request.email());
+            publish(user.requireId(), user.getEmail(), AuditAction.LOGIN_FAILED, "account locked");
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
         loginAttemptService.upgradePasswordIfNeeded(user.requireId(), request.password());
@@ -103,6 +127,7 @@ public class AuthService {
         }
         loginAttemptService.reset(user.requireId());
         log.info("Login succeeded for {}", request.email());
+        publish(user.requireId(), user.getEmail(), AuditAction.LOGIN, "login succeeded");
         return issueTokenPair(user, UUID.randomUUID());
     }
 
@@ -118,11 +143,13 @@ public class AuthService {
                 userRepository.findById(claims.userId()).orElseThrow(() -> new ApiException(ErrorCode.INVALID_TOKEN));
         if (isLocked(user)) {
             log.warn("Two-factor verification rejected for {}: account locked (INVALID_CREDENTIALS)", user.getEmail());
+            publish(user.requireId(), user.getEmail(), AuditAction.LOGIN_FAILED, "2FA account locked");
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
         if (!totpService.verify(user, request.code())) {
             loginAttemptService.recordFailure(user.requireId());
             log.warn("Two-factor verification failed for {} (INVALID_CREDENTIALS)", user.getEmail());
+            publish(user.requireId(), user.getEmail(), AuditAction.LOGIN_FAILED, "invalid 2FA code");
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
         var consumed = new ConsumedTwoFactorToken();
@@ -131,6 +158,7 @@ public class AuthService {
         consumedTwoFactorTokenRepository.save(consumed);
         loginAttemptService.reset(user.requireId());
         log.info("Two-factor verification succeeded for {}", user.getEmail());
+        publish(user.requireId(), user.getEmail(), AuditAction.LOGIN, "login succeeded after 2FA");
         return issueTokenPair(user, UUID.randomUUID());
     }
 
@@ -173,6 +201,7 @@ public class AuthService {
         refreshTokenService.find(rawToken).ifPresent(token -> {
             token.setRevokedAt(Instant.now());
             log.info("Refresh token revoked on logout for user {}", token.getUserId());
+            publish(token.getUserId(), null, AuditAction.LOGOUT, "logout");
         });
     }
 
@@ -184,6 +213,12 @@ public class AuthService {
         String accessToken = jwtService.mintAccessToken(user.requireId(), user.getEmail(), user.getRole());
         return new TokenPairResponse(
                 accessToken, "Bearer", properties.jwt().accessTtl().toSeconds(), issued.rawToken());
+    }
+
+    private void publish(@Nullable UUID actorId, @Nullable String actorEmail, AuditAction action, String details) {
+        if (auditEvents != null) {
+            auditEvents.publish(actorId, actorEmail, action, null, null, null, details);
+        }
     }
 
     private static boolean isLocked(User user) {

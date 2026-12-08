@@ -1,0 +1,26 @@
+package com.example.template.audit.model;
+
+public enum AuditAction {
+    LOGIN,
+    LOGIN_FAILED,
+    LOGOUT,
+    SECRET_VIEWED,
+    SECRET_COPIED,
+    SECRET_CREATED,
+    SECRET_UPDATED,
+    SECRET_MOVED,
+    SECRET_DELETED,
+    SHARED,
+    SHARE_LINK_REVOKED,
+    SHARE_LINK_REDEEMED,
+    PERMISSION_CHANGED,
+    VAULT_CREATED,
+    VAULT_UPDATED,
+    VAULT_ARCHIVED,
+    VAULT_DELETED,
+    USER_CREATED,
+    USER_UPDATED,
+    USER_DELETED,
+    EXPORT,
+    ADMIN_ACTION
+}
