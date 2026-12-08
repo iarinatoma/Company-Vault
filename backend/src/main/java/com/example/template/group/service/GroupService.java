@@ -1,5 +1,7 @@
 package com.example.template.group.service;
 
+import com.example.template.audit.event.AuditEventPublished;
+import com.example.template.audit.model.AuditAction;
 import com.example.template.group.dto.AddGroupMemberRequest;
 import com.example.template.group.dto.CreateGroupRequest;
 import com.example.template.group.dto.GroupMemberResponse;
@@ -81,6 +83,8 @@ public class GroupService {
         group = groupRepository.save(group);
 
         log.info("Group {} created by {}", group.requireId(), principal.userId());
+        events.publishEvent(new AuditEventPublished(
+                principal.userId(), AuditAction.GROUP_CREATED, null, group.requireId(), null, null, "group created"));
         return toResponse(group, 0L);
     }
 
@@ -97,6 +101,8 @@ public class GroupService {
         group = groupRepository.saveAndFlush(group);
 
         log.info("Group {} updated by {}", groupId, principal.userId());
+        events.publishEvent(new AuditEventPublished(
+                principal.userId(), AuditAction.GROUP_UPDATED, null, groupId, null, null, "group updated"));
         return toResponse(group, memberRepository.countByGroupId(groupId));
     }
 
@@ -108,6 +114,8 @@ public class GroupService {
         memberRepository.deleteAllByGroupId(groupId);
         groupRepository.delete(group);
         log.info("Group {} deleted by {}", groupId, principal.userId());
+        events.publishEvent(new AuditEventPublished(
+                principal.userId(), AuditAction.GROUP_DELETED, null, groupId, null, null, "group deleted"));
     }
 
     /** The members of a group, sorted by email. */
@@ -141,6 +149,9 @@ public class GroupService {
         membership = memberRepository.save(membership);
 
         log.info("User {} added to group {} by {}", userId, groupId, principal.userId());
+        events.publishEvent(new AuditEventPublished(
+                principal.userId(), AuditAction.PERMISSION_CHANGED, null, groupId, null, null,
+                "user " + userId + " added to group"));
         return toMemberResponse(membership, user);
     }
 
@@ -151,6 +162,9 @@ public class GroupService {
         memberRepository.findByGroupIdAndUserId(groupId, userId).ifPresent(membership -> {
             memberRepository.delete(membership);
             log.info("User {} removed from group {} by {}", userId, groupId, principal.userId());
+            events.publishEvent(new AuditEventPublished(
+                    principal.userId(), AuditAction.PERMISSION_CHANGED, null, groupId, null, null,
+                    "user " + userId + " removed from group"));
         });
     }
 

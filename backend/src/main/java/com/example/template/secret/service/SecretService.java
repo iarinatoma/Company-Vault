@@ -1,5 +1,7 @@
 package com.example.template.secret.service;
 
+import com.example.template.audit.model.AuditAction;
+import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.access.service.AccessControl;
 import com.example.template.folder.repository.FolderRepository;
 import com.example.template.keys.service.EnvelopeEncryption;
@@ -55,6 +57,7 @@ public class SecretService {
     private final UserRepository userRepository;
     private final AccessControl accessControl;
     private final EnvelopeEncryption envelopeEncryption;
+    private final @Nullable AuditEventPublisher auditEvents;
 
     public SecretService(
             SecretRepository secretRepository,
@@ -62,13 +65,15 @@ public class SecretService {
             VaultRepository vaultRepository,
             UserRepository userRepository,
             AccessControl accessControl,
-            EnvelopeEncryption envelopeEncryption) {
+            EnvelopeEncryption envelopeEncryption,
+            @Nullable AuditEventPublisher auditEvents) {
         this.secretRepository = secretRepository;
         this.folderRepository = folderRepository;
         this.vaultRepository = vaultRepository;
         this.userRepository = userRepository;
         this.accessControl = accessControl;
         this.envelopeEncryption = envelopeEncryption;
+        this.auditEvents = auditEvents;
     }
 
     /**
@@ -116,8 +121,18 @@ public class SecretService {
         accessControl.require(principal, secretRef(secretId), AccessLevel.READ);
         var vault = vaultRef(vaultId);
         log.info("Secret {} in vault {} revealed by {}", secretId, vaultId, principal.userId());
+        publish(principal.userId(), AuditAction.SECRET_VIEWED, secretId, "secret value revealed");
         String value = envelopeEncryption.decrypt(vault, secret.getEncryptedValue());
         return new SecretValueResponse(value, decryptFields(vault, secret));
+    }
+
+    /** Records an explicit copy, but does not return or log the secret value. */
+    @Transactional(readOnly = true)
+    public void copy(AuthPrincipal principal, UUID vaultId, UUID secretId) {
+        accessControl.requireEntry(principal, vaultId);
+        var secret = find(vaultId, secretId);
+        accessControl.require(principal, secretRef(secretId), AccessLevel.READ);
+        publish(principal.userId(), AuditAction.SECRET_COPIED, secretId, "secret value copied");
     }
 
     @Transactional
@@ -146,6 +161,7 @@ public class SecretService {
         secret = secretRepository.save(secret);
 
         log.info("Secret {} created in vault {} by {}", secret.requireId(), vaultId, principal.userId());
+        publish(principal.userId(), AuditAction.SECRET_CREATED, secret.requireId(), "secret created");
         return toResponse(secret, levelOn(principal, secret.requireId()), emailsOf(List.of(secret)));
     }
 
@@ -185,6 +201,7 @@ public class SecretService {
         secret = secretRepository.saveAndFlush(secret);
 
         log.info("Secret {} in vault {} updated by {}", secretId, vaultId, principal.userId());
+        publish(principal.userId(), AuditAction.SECRET_UPDATED, secretId, "secret metadata or value updated");
         return toResponse(secret, levelOn(principal, secretId), emailsOf(List.of(secret)));
     }
 
@@ -217,6 +234,7 @@ public class SecretService {
                     request.targetFolderId(),
                     sourceVaultId,
                     principal.userId());
+            publish(principal.userId(), AuditAction.SECRET_MOVED, secretId, "secret moved within a vault");
             return toResponse(secret, levelOn(principal, secretId), emailsOf(List.of(secret)));
         }
 
@@ -252,6 +270,7 @@ public class SecretService {
                 destinationVaultId,
                 request.targetFolderId(),
                 principal.userId());
+        publish(principal.userId(), AuditAction.SECRET_MOVED, secretId, "secret moved between vaults");
         return toResponse(secret, levelOn(principal, secretId), emailsOf(List.of(secret)));
     }
 
@@ -265,6 +284,13 @@ public class SecretService {
         accessControl.revokeAll(secretRef(secretId));
         secretRepository.delete(secret);
         log.info("Secret {} in vault {} deleted by {}", secretId, vaultId, principal.userId());
+        publish(principal.userId(), AuditAction.SECRET_DELETED, secretId, "secret deleted");
+    }
+
+    private void publish(UUID actorId, AuditAction action, UUID targetId, String details) {
+        if (auditEvents != null) {
+            auditEvents.publish(actorId, action, ResourceType.SECRET, targetId, details);
+        }
     }
 
     /**

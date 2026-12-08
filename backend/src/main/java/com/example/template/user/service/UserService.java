@@ -1,5 +1,7 @@
 package com.example.template.user.service;
 
+import com.example.template.audit.event.AuditEventPublished;
+import com.example.template.audit.model.AuditAction;
 import com.example.template.auth.service.PasswordResetService;
 import com.example.template.shared.error.ApiException;
 import com.example.template.shared.error.ErrorCode;
@@ -106,6 +108,9 @@ public class UserService {
         var saved = userRepository.save(user);
         log.info("User {} created with role {}", saved.requireId(), saved.getRole());
         eventPublisher.publishEvent(new UserCreatedEvent(saved.requireId(), saved.getEmail()));
+        eventPublisher.publishEvent(new AuditEventPublished(
+                null, AuditAction.USER_CREATED, null, saved.requireId(), null, null,
+                "user created"));
         if (role != Role.AUDITOR) {
             vaultService.createPersonal(new AuthPrincipal(saved.requireId(), saved.getEmail(), role));
         }
@@ -127,6 +132,8 @@ public class UserService {
             user.setPasswordHash(passwordEncoder.encode(request.password()));
         }
         log.info("User {} updated by {}", id, principal.userId());
+        eventPublisher.publishEvent(new AuditEventPublished(
+                principal.userId(), AuditAction.USER_UPDATED, null, id, null, null, "user updated"));
         return userMapper.toResponse(userRepository.save(user));
     }
 
@@ -139,5 +146,7 @@ public class UserService {
         eventPublisher.publishEvent(new UserDeletedEvent(id, user.getEmail()));
         userRepository.delete(user);
         log.info("User {} deleted by {}", id, principal.userId());
+        eventPublisher.publishEvent(new AuditEventPublished(
+                principal.userId(), AuditAction.USER_DELETED, null, id, null, null, "user deleted"));
     }
 }
