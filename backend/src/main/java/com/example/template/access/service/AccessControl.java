@@ -16,6 +16,7 @@ import com.example.template.shared.security.AuthPrincipal;
 import com.example.template.shared.security.ResourceRef;
 import com.example.template.shared.security.ResourceType;
 import com.example.template.shared.security.Role;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -99,6 +100,7 @@ public class AccessControl {
     private Optional<AccessLevel> grantedOn(UUID userId, Set<UUID> groupIds, ResourceRef resource) {
         var own = accessGrantRepository
                 .findByUserIdAndResourceTypeAndResourceId(userId, resource.type(), resource.id())
+                .filter(AccessControl::isActive)
                 .map(AccessGrant::getAccessLevel)
                 .stream();
         Stream<AccessLevel> viaGroups = groupIds.isEmpty()
@@ -106,6 +108,7 @@ public class AccessControl {
                 : groupAccessGrantRepository
                         .findAllByGroupIdInAndResourceTypeAndResourceId(groupIds, resource.type(), resource.id())
                         .stream()
+                        .filter(AccessControl::isActiveForGroup)
                         .map(GroupAccessGrant::getAccessLevel);
         return Stream.concat(own, viaGroups).max(Enum::compareTo);
     }
@@ -189,11 +192,13 @@ public class AccessControl {
         }
         var ids = new HashSet<UUID>();
         accessGrantRepository.findAllByUserIdAndResourceType(principal.userId(), type).stream()
+                .filter(AccessControl::isActive)
                 .filter(grant -> grant.getAccessLevel().includes(minimum))
                 .forEach(grant -> ids.add(grant.getResourceId()));
         var groupIds = groupMembership.groupIdsOf(principal.userId());
         if (!groupIds.isEmpty()) {
             groupAccessGrantRepository.findAllByGroupIdInAndResourceType(groupIds, type).stream()
+                    .filter(AccessControl::isActiveForGroup)
                     .filter(grant -> grant.getAccessLevel().includes(minimum))
                     .forEach(grant -> ids.add(grant.getResourceId()));
         }
@@ -218,19 +223,21 @@ public class AccessControl {
         return Set.copyOf(ids);
     }    
 
-    /** Every user with a direct grant on the resource and their level (spec 4.4). */
+    /** Every user with a direct, not expired grant on the resource, their level and its end (spec 4.4). */
     @Transactional(readOnly = true)
     public List<ResourceMember> membersOf(ResourceRef resource) {
         return accessGrantRepository.findAllByResourceTypeAndResourceId(resource.type(), resource.id()).stream()
-                .map(grant -> new ResourceMember(grant.getUserId(), grant.getAccessLevel()))
+                .filter(AccessControl::isActive)
+                .map(grant -> new ResourceMember(grant.getUserId(), grant.getAccessLevel(), grant.getExpiresAt()))
                 .toList();
     }
 
-    /** Every group with a grant on the resource and its level. */
+    /** Every group with a not expired grant on the resource, its level and its end. */
     @Transactional(readOnly = true)
     public List<ResourceGroupMember> groupMembersOf(ResourceRef resource) {
         return groupAccessGrantRepository.findAllByResourceTypeAndResourceId(resource.type(), resource.id()).stream()
-                .map(grant -> new ResourceGroupMember(grant.getGroupId(), grant.getAccessLevel()))
+                .filter(AccessControl::isActiveForGroup)
+                .map(grant -> new ResourceGroupMember(grant.getGroupId(), grant.getAccessLevel(), grant.getExpiresAt()))
                 .toList();
     }
 
@@ -252,10 +259,12 @@ public class AccessControl {
         var candidates = new LinkedHashSet<UUID>();
         for (var level : chain) {
             var users = new HashMap<UUID, AccessLevel>();
-            accessGrantRepository.findAllByResourceTypeAndResourceId(level.type(), level.id())
+            accessGrantRepository.findAllByResourceTypeAndResourceId(level.type(), level.id()).stream()
+                    .filter(AccessControl::isActive)
                     .forEach(grant -> users.put(grant.getUserId(), grant.getAccessLevel()));
             var groups = new HashMap<UUID, AccessLevel>();
-            groupAccessGrantRepository.findAllByResourceTypeAndResourceId(level.type(), level.id())
+            groupAccessGrantRepository.findAllByResourceTypeAndResourceId(level.type(), level.id()).stream()
+                    .filter(AccessControl::isActiveForGroup)
                     .forEach(grant -> groups.put(grant.getGroupId(), grant.getAccessLevel()));
             userGrants.add(users);
             groupGrants.add(groups);
@@ -290,9 +299,19 @@ public class AccessControl {
         return List.copyOf(result);
     }
 
-    /** Sets a user's level on a resource, replacing any previous one; NO_ACCESS removes the grant. */
+    /** Sets a user's level on a resource, replacing any previous one, with no time limit; NO_ACCESS removes the grant. */
     @Transactional
     public void grant(UUID userId, ResourceRef resource, AccessLevel level) {
+        grant(userId, resource, level, null);
+    }
+
+    /**
+     * Sets a user's level on a resource until {@code expiresAt} (spec 4.4: time-limited access);
+     * {@code null} means no end. Replaces any previous level and time limit. NO_ACCESS on a vault
+     * removes the grant; on a folder or secret it is stored as an override.
+     */
+    @Transactional
+    public void grant(UUID userId, ResourceRef resource, AccessLevel level, @Nullable Instant expiresAt) {
         if (level == AccessLevel.NO_ACCESS && resource.type() == ResourceType.VAULT) {
             revoke(userId, resource);
             return;
@@ -301,8 +320,10 @@ public class AccessControl {
                 .findByUserIdAndResourceTypeAndResourceId(userId, resource.type(), resource.id())
                 .orElseGet(() -> newGrant(userId, resource));
         grant.setAccessLevel(level);
+        grant.setExpiresAt(expiresAt);
         accessGrantRepository.save(grant);
-        log.info("Granted {} on {} {} to user {}", level, resource.type(), resource.id(), userId);
+        log.info("Granted {} on {} {} to user {} until {}", level, resource.type(), resource.id(), userId,
+                expiresAt != null ? expiresAt : "no end");
     }
 
     /** Removes a user's grant on a resource, if there is one. */
@@ -316,9 +337,15 @@ public class AccessControl {
                 });
     }
 
-    /** Sets a group's level on a resource, replacing any previous one; NO_ACCESS removes the grant. */
+    /** Sets a group's level on a resource, replacing any previous one, with no time limit; NO_ACCESS removes the grant. */
     @Transactional
     public void grantToGroup(UUID groupId, ResourceRef resource, AccessLevel level) {
+        grantToGroup(groupId, resource, level, null);
+    }
+
+    /** Sets a group's level on a resource until {@code expiresAt} ({@code null}: no end), like {@link #grant}. */
+    @Transactional
+    public void grantToGroup(UUID groupId, ResourceRef resource, AccessLevel level, @Nullable Instant expiresAt) {
         if (level == AccessLevel.NO_ACCESS && resource.type() == ResourceType.VAULT) {
             revokeFromGroup(groupId, resource);
             return;
@@ -327,8 +354,10 @@ public class AccessControl {
                 .findByGroupIdAndResourceTypeAndResourceId(groupId, resource.type(), resource.id())
                 .orElseGet(() -> newGroupGrant(groupId, resource));
         grant.setAccessLevel(level);
+        grant.setExpiresAt(expiresAt);
         groupAccessGrantRepository.save(grant);
-        log.info("Granted {} on {} {} to group {}", level, resource.type(), resource.id(), groupId);
+        log.info("Granted {} on {} {} to group {} until {}", level, resource.type(), resource.id(), groupId,
+                expiresAt != null ? expiresAt : "no end");
     }
 
     /** Removes a group's grant on a resource, if there is one. */
@@ -369,6 +398,44 @@ public class AccessControl {
     @Transactional
     public void revokeAllInside(UUID vaultId) {
         insideOf(vaultId).forEach(this::revokeAll);
+    }
+
+    /**
+     * Deletes every grant whose time limit lies before {@code now} (the access check already ignores
+     * them). An expired grant on a vault counts as being removed from the vault, so the user's or
+     * group's grants on its folders and secrets go with it (rule 6). Returns how many expired grants
+     * were found.
+     */
+    @Transactional
+    public int removeExpired(Instant now) {
+        var expired = accessGrantRepository.findAllByExpiresAtBefore(now);
+        for (var grant : expired) {
+            if (grant.getResourceType() == ResourceType.VAULT) {
+                revokeInside(grant.getUserId(), grant.getResourceId());
+            }
+            accessGrantRepository.delete(grant);
+            log.info("Access of user {} on {} {} expired", grant.getUserId(), grant.getResourceType(), grant.getResourceId());
+        }
+        var expiredForGroups = groupAccessGrantRepository.findAllByExpiresAtBefore(now);
+        for (var grant : expiredForGroups) {
+            if (grant.getResourceType() == ResourceType.VAULT) {
+                revokeInsideFromGroup(grant.getGroupId(), grant.getResourceId());
+            }
+            groupAccessGrantRepository.delete(grant);
+            log.info("Access of group {} on {} {} expired", grant.getGroupId(), grant.getResourceType(), grant.getResourceId());
+        }
+        return expired.size() + expiredForGroups.size();
+    }
+
+    /** A grant counts until its time limit; one without a limit counts forever. */
+    private static boolean isActive(AccessGrant grant) {
+        var expiresAt = grant.getExpiresAt();
+        return expiresAt == null || expiresAt.isAfter(Instant.now());
+    }
+
+    private static boolean isActiveForGroup(GroupAccessGrant grant) {
+        var expiresAt = grant.getExpiresAt();
+        return expiresAt == null || expiresAt.isAfter(Instant.now());
     }
 
     /** Every folder and secret of a vault, as resources. */

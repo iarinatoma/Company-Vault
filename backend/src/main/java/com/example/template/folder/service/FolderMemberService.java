@@ -21,11 +21,13 @@ import com.example.template.vault.dto.VaultGroupMemberResponse;
 import com.example.template.vault.dto.VaultMemberResponse;
 import com.example.template.vault.model.VaultType;
 import com.example.template.vault.repository.VaultRepository;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -72,7 +74,7 @@ public class FolderMemberService {
                 .collect(Collectors.toMap(User::requireId, User::getEmail));
         return members.stream()
                 .map(member -> new VaultMemberResponse(
-                        member.userId(), emails.getOrDefault(member.userId(), ""), member.level()))
+                        member.userId(), emails.getOrDefault(member.userId(), ""), member.level(), member.expiresAt()))
                 .sorted(Comparator.comparing(VaultMemberResponse::email))
                 .toList();
     }
@@ -85,7 +87,7 @@ public class FolderMemberService {
         var user = userRepository
                 .findByEmail(request.email().strip())
                 .orElseThrow(() -> new ApiException(ErrorCode.USER_NOT_FOUND));
-        return setLevel(principal, vaultId, folder, user, request.accessLevel());
+        return setLevel(principal, vaultId, folder, user, request.accessLevel(), request.expiresAt());
     }
 
     /** Changes a user's level on the folder; NO_ACCESS hides the folder from them. */
@@ -94,7 +96,7 @@ public class FolderMemberService {
             AuthPrincipal principal, UUID vaultId, UUID folderId, UUID userId, UpdateVaultMemberRequest request) {
         var folder = requireFolderManagement(principal, vaultId, folderId);
         var user = userRepository.findById(userId).orElseThrow(() -> new ApiException(ErrorCode.USER_NOT_FOUND));
-        return setLevel(principal, vaultId, folder, user, request.accessLevel());
+        return setLevel(principal, vaultId, folder, user, request.accessLevel(), request.expiresAt());
     }
 
     /** Removes the user's grant on the folder: from now on they get what they inherit from the vault. */
@@ -114,7 +116,7 @@ public class FolderMemberService {
                 grants.stream().map(ResourceGroupMember::groupId).toList());
         return grants.stream()
                 .map(grant -> new VaultGroupMemberResponse(
-                        grant.groupId(), names.getOrDefault(grant.groupId(), ""), grant.level()))
+                        grant.groupId(), names.getOrDefault(grant.groupId(), ""), grant.level(), grant.expiresAt()))
                 .sorted(Comparator.comparing(VaultGroupMemberResponse::name))
                 .toList();
     }
@@ -129,16 +131,21 @@ public class FolderMemberService {
     /** Gives a group a level on the folder (NO_ACCESS included), overriding what its members inherit. */
     @Transactional
     public VaultGroupMemberResponse setGroupLevel(
-            AuthPrincipal principal, UUID vaultId, UUID folderId, UUID groupId, AccessLevel level) {
+            AuthPrincipal principal,
+            UUID vaultId,
+            UUID folderId,
+            UUID groupId,
+            AccessLevel level,
+            @Nullable Instant expiresAt) {
         var folder = requireFolderManagement(principal, vaultId, folderId);
         if (!groupMembership.exists(groupId)) {
             throw new ApiException(ErrorCode.GROUP_NOT_FOUND);
         }
         requireShareable(vaultId);
-        accessControl.grantToGroup(groupId, folder, level);
+        accessControl.grantToGroup(groupId, folder, level, expiresAt);
         log.info("Group {} set to {} on folder {} by {}", groupId, level, folderId, principal.userId());
         var name = groupMembership.namesOf(List.of(groupId)).getOrDefault(groupId, "");
-        return new VaultGroupMemberResponse(groupId, name, level);
+        return new VaultGroupMemberResponse(groupId, name, level, expiresAt);
     }
 
     /** Removes a group's grant on the folder: its members fall back to what they inherit. */
@@ -150,14 +157,19 @@ public class FolderMemberService {
     }
 
     private VaultMemberResponse setLevel(
-            AuthPrincipal principal, UUID vaultId, ResourceRef folder, User user, AccessLevel level) {
+            AuthPrincipal principal,
+            UUID vaultId,
+            ResourceRef folder,
+            User user,
+            AccessLevel level,
+            @Nullable Instant expiresAt) {
         requireShareable(vaultId);
         if (user.getRole() == Role.AUDITOR && level != AccessLevel.NO_ACCESS) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Auditors never get access to secrets");
         }
-        accessControl.grant(user.requireId(), folder, level);
+        accessControl.grant(user.requireId(), folder, level, expiresAt);
         log.info("User {} set to {} on folder {} by {}", user.requireId(), level, folder.id(), principal.userId());
-        return new VaultMemberResponse(user.requireId(), user.getEmail(), level);
+        return new VaultMemberResponse(user.requireId(), user.getEmail(), level, expiresAt);
     }
 
     /** No grants inside a personal vault (private, spec 4.2) or an archived vault (read-only). */

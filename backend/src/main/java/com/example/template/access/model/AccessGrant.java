@@ -8,10 +8,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One user's access level on one resource. Generic on purpose: the resource is a type plus a
@@ -38,4 +40,8 @@ public class AccessGrant extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "access_level", nullable = false, length = 16)
     private AccessLevel accessLevel;
+
+    /** When the grant ends (spec 4.4: time-limited access); null means it never ends. */
+    @Column(name = "expires_at")
+    private @Nullable Instant expiresAt;
 }
