@@ -1,0 +1,146 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
+import { firstValueFrom, Observable } from 'rxjs';
+import { AccessLevel } from '@app/shared/auth/models/access';
+import { FolderAccessClient } from '@app/vaults/data/folder-access-client';
+import { GroupOption, VaultGroupMember, VaultMember } from '@app/vaults/models/vault';
+
+/**
+ * Who has their own access on one folder (spec 4.4): users and groups whose level here overrides
+ * what they inherit from the vault — higher or lower; NO_ACCESS hides the folder from them.
+ * Removing an entry lets them fall back to what the vault gives them.
+ */
+@Component({
+  selector: 'app-folder-access-dialog',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './folder-access-dialog.html',
+})
+export class FolderAccessDialog implements OnInit {
+  readonly vaultId = input.required<string>();
+  readonly folderId = input.required<string>();
+  readonly folderName = input.required<string>();
+  readonly closed = output<void>();
+
+  private readonly client = inject(FolderAccessClient);
+
+  protected readonly levels: readonly AccessLevel[] = ['NO_ACCESS', 'READ', 'WRITE', 'MANAGE'];
+  protected readonly users = signal<readonly VaultMember[]>([]);
+  protected readonly groups = signal<readonly VaultGroupMember[]>([]);
+  private readonly groupOptions = signal<readonly GroupOption[]>([]);
+  protected readonly addableGroups = computed(() => {
+    const taken = new Set(this.groups().map((group) => group.groupId));
+    return this.groupOptions().filter((option) => !taken.has(option.id));
+  });
+  protected readonly loading = signal(true);
+  protected readonly saving = signal(false);
+  protected readonly error = signal<string | null>(null);
+
+  protected readonly newEmail = signal('');
+  protected readonly newUserLevel = signal<AccessLevel>('READ');
+  protected readonly newGroupId = signal('');
+  protected readonly newGroupLevel = signal<AccessLevel>('READ');
+
+  async ngOnInit(): Promise<void> {
+    try {
+      await this.reload();
+      this.groupOptions.set(await firstValueFrom(this.client.groupOptions(this.vaultId(), this.folderId())));
+    } catch (error) {
+      this.error.set(describe(error));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected async addUser(): Promise<void> {
+    const email = this.newEmail().trim();
+    if (email === '') return;
+    const ok = await this.run(() => this.client.addUser(this.vaultId(), this.folderId(), email, this.newUserLevel()));
+    if (ok) {
+      this.newEmail.set('');
+      this.newUserLevel.set('READ');
+    }
+  }
+
+  protected async changeUserLevel(member: VaultMember, event: Event): Promise<void> {
+    const select = event.target as HTMLSelectElement;
+    const level = select.value as AccessLevel;
+    if (level === member.accessLevel) return;
+    const ok = await this.run(() => this.client.updateUser(this.vaultId(), this.folderId(), member.userId, level));
+    if (!ok) select.value = member.accessLevel;
+  }
+
+  protected removeUser(member: VaultMember): Promise<boolean> {
+    return this.run(() => this.client.removeUser(this.vaultId(), this.folderId(), member.userId));
+  }
+
+  protected async addGroup(): Promise<void> {
+    const groupId = this.newGroupId();
+    if (groupId === '') return;
+    const ok = await this.run(() =>
+      this.client.setGroupLevel(this.vaultId(), this.folderId(), groupId, this.newGroupLevel()),
+    );
+    if (ok) {
+      this.newGroupId.set('');
+      this.newGroupLevel.set('READ');
+    }
+  }
+
+  protected async changeGroupLevel(group: VaultGroupMember, event: Event): Promise<void> {
+    const select = event.target as HTMLSelectElement;
+    const level = select.value as AccessLevel;
+    if (level === group.accessLevel) return;
+    const ok = await this.run(() => this.client.setGroupLevel(this.vaultId(), this.folderId(), group.groupId, level));
+    if (!ok) select.value = group.accessLevel;
+  }
+
+  protected removeGroup(group: VaultGroupMember): Promise<boolean> {
+    return this.run(() => this.client.removeGroup(this.vaultId(), this.folderId(), group.groupId));
+  }
+
+  /** Runs one change, then reloads users and groups from the server (the source of truth). */
+  private async run(action: () => Observable<unknown>): Promise<boolean> {
+    this.saving.set(true);
+    this.error.set(null);
+    try {
+      await firstValueFrom(action());
+      await this.reload();
+      return true;
+    } catch (error) {
+      this.error.set(describe(error));
+      return false;
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private async reload(): Promise<void> {
+    const [users, groups] = await Promise.all([
+      firstValueFrom(this.client.users(this.vaultId(), this.folderId())),
+      firstValueFrom(this.client.groups(this.vaultId(), this.folderId())),
+    ]);
+    this.users.set(users);
+    this.groups.set(groups);
+  }
+}
+
+function describe(error: unknown): string {
+  if (error instanceof HttpErrorResponse) {
+    const code = (error.error as { code?: string } | null)?.code;
+    switch (code) {
+      case 'USER_NOT_FOUND':
+        return $localize`:@@folderAccess.err.userNotFound:There is no user with this e-mail address.`;
+      case 'GROUP_NOT_FOUND':
+        return $localize`:@@folderAccess.err.groupNotFound:This group does not exist any more.`;
+      case 'VALIDATION_FAILED':
+        return $localize`:@@folderAccess.err.validation:Please check your input. Auditors cannot be given access.`;
+      case 'VAULT_ARCHIVED':
+        return $localize`:@@folderAccess.err.archived:This vault is archived and read-only.`;
+      case 'FOLDER_NOT_FOUND':
+        return $localize`:@@folderAccess.err.folderNotFound:This folder does not exist any more.`;
+      case 'FORBIDDEN':
+        return $localize`:@@folderAccess.err.forbidden:You need MANAGE on this folder to change who has access.`;
+    }
+    if (error.status === 0) return $localize`:@@folderAccess.err.unreachable:The server is not reachable.`;
+  }
+  return $localize`:@@folderAccess.err.generic:Something went wrong. Please try again.`;
+}

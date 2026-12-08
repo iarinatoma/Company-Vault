@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import com.example.template.integration.support.GroupApiClient;
 
 /**
  * No {@code @Nested} groups here on purpose: database-rider resolves {@code @DataSet} via
@@ -24,11 +25,13 @@ class VaultMemberControllerIT extends AbstractIntegrationTest {
 
     private AuthApiClient authApi;
     private VaultApiClient vaultApi;
+    private GroupApiClient groupApi;
 
     @BeforeEach
     void setUp() {
         authApi = new AuthApiClient(restTemplate);
         vaultApi = new VaultApiClient(restTemplate);
+        groupApi = new GroupApiClient(restTemplate);
     }
 
     private String tokenFor(String email) {
@@ -116,4 +119,92 @@ class VaultMemberControllerIT extends AbstractIntegrationTest {
         assertThat(bodyOf(response).get(0).get("email").asString()).isEqualTo(TestUsers.MEMBERS_MANAGER_EMAIL);
         assertThat(bodyOf(response).get(0).get("accessLevel").asString()).isEqualTo("MANAGE");
     }
+
+
+    @Test
+    @DisplayName("a group given access lets its members see the vault; removing the group takes it away")
+    void groupAccess_membersOfGroupSeeVault() {
+        String admin = tokenFor(TestUsers.MEMBERS_ADMIN_EMAIL);
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+        String colleague = tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL);
+        String groupId = bodyOf(groupApi.create(admin, "Backend Team", null)).get("id").asString();
+        groupApi.addMember(admin, groupId, TestUsers.MEMBERS_COLLEAGUE_ID.toString());
+
+        var added = vaultApi.setGroupLevel(manager, VAULT, groupId, "READ");
+
+        assertThat(added.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(bodyOf(added).get("name").asString()).isEqualTo("Backend Team");
+        assertThat(bodyOf(vaultApi.get(colleague, VAULT)).get("accessLevel").asString()).isEqualTo("READ");
+        assertThat(bodyOf(vaultApi.groups(manager, VAULT)).size()).isEqualTo(1);
+
+        assertThat(vaultApi.removeGroup(manager, VAULT, groupId).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(vaultApi.get(colleague, VAULT).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("a colleague without MANAGE cannot give a group access")
+    void setGroupLevel_withoutManage_returns403() {
+        String admin = tokenFor(TestUsers.MEMBERS_ADMIN_EMAIL);
+        String groupId = bodyOf(groupApi.create(admin, "Ops", null)).get("id").asString();
+
+        var response = vaultApi.setGroupLevel(tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL), VAULT, groupId, "READ");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+
+    private String newFolder(String name) {
+        return bodyOf(vaultApi.createFolder(tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL), VAULT, name))
+                .get("id")
+                .asString();
+    }
+
+    @Test
+    @DisplayName("the vault manager inherits MANAGE on a folder and gives a colleague access to it")
+    void folderAccess_vaultManagerGrantsColleague() {
+        String folderId = newFolder("Produktion");
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+
+        var added = vaultApi.addFolderMember(manager, VAULT, folderId, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "READ");
+
+        assertThat(added.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var members = bodyOf(vaultApi.folderMembers(manager, VAULT, folderId));
+        assertThat(members.size()).isEqualTo(1);
+        assertThat(members.get(0).get("accessLevel").asString()).isEqualTo("READ");
+    }
+
+    @Test
+    @DisplayName("MANAGE on the folder alone is enough to manage it — but not the vault")
+    void folderAccess_folderManagerManagesOnlyTheFolder() {
+        String folderId = newFolder("Dev");
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+        String colleague = tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL);
+        vaultApi.addFolderMember(manager, VAULT, folderId, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "MANAGE");
+
+        assertThat(vaultApi.folderMembers(colleague, VAULT, folderId).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(vaultApi.members(colleague, VAULT).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("WRITE on the vault is not enough to manage a folder's access")
+    void folderAccess_withOnlyWrite_returns403() {
+        String folderId = newFolder("Ops");
+        vaultApi.addMember(
+                tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL), VAULT, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "WRITE");
+
+        var response = vaultApi.folderMembers(tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL), VAULT, folderId);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("an auditor cannot be given access to a folder")
+    void folderAccess_auditor_returns400() {
+        String folderId = newFolder("Audit");
+
+        var response = vaultApi.addFolderMember(
+                tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL), VAULT, folderId, TestUsers.MEMBERS_AUDITOR_EMAIL, "READ");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }    
 }

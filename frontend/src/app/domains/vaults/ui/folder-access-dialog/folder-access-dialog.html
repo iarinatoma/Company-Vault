@@ -1,0 +1,153 @@
+<dialog
+  open
+  class="m-auto w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl"
+  aria-labelledby="folder-access-title"
+>
+  <h2 id="folder-access-title" class="text-lg font-semibold">
+    <ng-container i18n="@@folderAccess.title">Access to folder</ng-container> „{{ folderName() }}”
+  </h2>
+  <p class="mt-1 text-xs text-slate-500" i18n="@@folderAccess.hint">
+    Everyone else gets what they have on the vault. A level set here overrides that — higher or lower; NO_ACCESS hides the folder. Remove lets them fall back to the vault.
+  </p>
+
+  @if (loading()) {
+    <p class="mt-4 text-sm text-slate-500" i18n="@@folderAccess.loading">Loading…</p>
+  } @else {
+    <h3 class="mt-5 text-xs font-semibold uppercase tracking-wide text-slate-500" i18n="@@folderAccess.users">Users</h3>
+    <ul class="mt-2 divide-y divide-slate-200 rounded-md border border-slate-200">
+      @for (member of users(); track member.userId) {
+        <li class="flex items-center justify-between gap-3 px-3 py-2">
+          <span class="truncate text-sm text-slate-900">{{ member.email }}</span>
+          <div class="flex shrink-0 items-center gap-2">
+            <select
+              class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+              [value]="member.accessLevel"
+              [disabled]="saving()"
+              (change)="changeUserLevel(member, $event)"
+              [attr.aria-label]="member.email"
+            >
+              @for (level of levels; track level) {
+                <option [value]="level" [selected]="level === member.accessLevel">{{ level }}</option>
+              }
+            </select>
+            <button
+              type="button"
+              class="text-sm font-medium text-red-600 hover:text-red-500 disabled:opacity-60"
+              [disabled]="saving()"
+              (click)="removeUser(member)"
+              i18n="@@folderAccess.remove"
+            >Remove</button>
+          </div>
+        </li>
+      } @empty {
+        <li class="px-3 py-2 text-sm text-slate-500" i18n="@@folderAccess.noUsers">No user has their own access here.</li>
+      }
+    </ul>
+    <form class="mt-2 flex flex-wrap items-center gap-2" (submit)="$event.preventDefault(); addUser()">
+      <label for="folder-user-email" class="sr-only" i18n="@@folderAccess.email">E-mail</label>
+      <input
+        id="folder-user-email"
+        type="email"
+        autocomplete="off"
+        placeholder="colleague@company.com"
+        class="min-w-40 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+        [value]="newEmail()"
+        (input)="newEmail.set($any($event.target).value)"
+      />
+      <label for="folder-user-level" class="sr-only" i18n="@@folderAccess.level">Access level</label>
+      <select
+        id="folder-user-level"
+        class="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+        [value]="newUserLevel()"
+        (change)="newUserLevel.set($any($event.target).value)"
+      >
+        @for (level of levels; track level) {
+          <option [value]="level">{{ level }}</option>
+        }
+      </select>
+      <button
+        type="submit"
+        class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-60"
+        [disabled]="saving() || newEmail().trim() === ''"
+        i18n="@@folderAccess.addUser"
+      >Add</button>
+    </form>
+
+    <h3 class="mt-5 text-xs font-semibold uppercase tracking-wide text-slate-500" i18n="@@folderAccess.groups">Groups</h3>
+    <ul class="mt-2 divide-y divide-slate-200 rounded-md border border-slate-200">
+      @for (group of groups(); track group.groupId) {
+        <li class="flex items-center justify-between gap-3 px-3 py-2">
+          <span class="truncate text-sm text-slate-900">{{ group.name }}</span>
+          <div class="flex shrink-0 items-center gap-2">
+            <select
+              class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+              [value]="group.accessLevel"
+              [disabled]="saving()"
+              (change)="changeGroupLevel(group, $event)"
+              [attr.aria-label]="group.name"
+            >
+              @for (level of levels; track level) {
+                <option [value]="level" [selected]="level === group.accessLevel">{{ level }}</option>
+              }
+            </select>
+            <button
+              type="button"
+              class="text-sm font-medium text-red-600 hover:text-red-500 disabled:opacity-60"
+              [disabled]="saving()"
+              (click)="removeGroup(group)"
+              i18n="@@folderAccess.removeGroup"
+            >Remove</button>
+          </div>
+        </li>
+      } @empty {
+        <li class="px-3 py-2 text-sm text-slate-500" i18n="@@folderAccess.noGroups">No group has its own access here.</li>
+      }
+    </ul>
+    @if (addableGroups().length > 0) {
+      <form class="mt-2 flex flex-wrap items-center gap-2" (submit)="$event.preventDefault(); addGroup()">
+        <label for="folder-group-pick" class="sr-only" i18n="@@folderAccess.group">Group</label>
+        <select
+          id="folder-group-pick"
+          class="min-w-40 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+          [value]="newGroupId()"
+          (change)="newGroupId.set($any($event.target).value)"
+        >
+          <option value="" i18n="@@folderAccess.chooseGroup">Choose a group…</option>
+          @for (option of addableGroups(); track option.id) {
+            <option [value]="option.id">{{ option.name }}</option>
+          }
+        </select>
+        <label for="folder-group-level" class="sr-only" i18n="@@folderAccess.groupLevel">Access level</label>
+        <select
+          id="folder-group-level"
+          class="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+          [value]="newGroupLevel()"
+          (change)="newGroupLevel.set($any($event.target).value)"
+        >
+          @for (level of levels; track level) {
+            <option [value]="level">{{ level }}</option>
+          }
+        </select>
+        <button
+          type="submit"
+          class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-60"
+          [disabled]="saving() || newGroupId() === ''"
+          i18n="@@folderAccess.addGroup"
+        >Add</button>
+      </form>
+    }
+  }
+
+  @if (error(); as message) {
+    <p class="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ message }}</p>
+  }
+
+  <div class="mt-6 flex justify-end">
+    <button
+      type="button"
+      class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+      (click)="closed.emit()"
+      i18n="@@folderAccess.close"
+    >Close</button>
+  </div>
+</dialog>

@@ -1,37 +1,46 @@
 package com.example.template.access.service;
 
+import com.example.template.access.dto.AccessLevelResponse;
+import com.example.template.access.dto.ResourceGroupMember;
+import com.example.template.access.dto.ResourceMember;
 import com.example.template.access.model.AccessGrant;
+import com.example.template.access.model.GroupAccessGrant;
 import com.example.template.access.repository.AccessGrantRepository;
+import com.example.template.access.repository.GroupAccessGrantRepository;
+import com.example.template.group.service.GroupMembership;
 import com.example.template.shared.error.ApiException;
 import com.example.template.shared.error.ErrorCode;
 import com.example.template.shared.security.AccessLevel;
 import com.example.template.shared.security.AuthPrincipal;
 import com.example.template.shared.security.ResourceRef;
+import com.example.template.shared.security.ResourceType;
 import com.example.template.shared.security.Role;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.example.template.access.dto.AccessLevelResponse;
-import java.util.Set;
-import java.util.stream.Collectors;
-import com.example.template.shared.security.ResourceType;
-import com.example.template.access.dto.ResourceMember;
-import java.util.List;
+import com.example.template.folder.repository.FolderRepository;
+import com.example.template.secret.repository.SecretRepository;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The central permission check for vaults, projects, folders and secrets. Every service method
  * that touches such a resource asks here first — e.g. {@code require(principal, secret, WRITE)}
  * before editing a secret — instead of deciding on its own.
  *
- * <p>Role rules on top of the stored grants:
+ * <p>A user's level on a resource is the highest of their own grant and the grants of every
+ * group they belong to (spec 4.4: access for a user or a group). Role rules on top:
  * <ul>
- *   <li>AUDITOR never reaches a resource: auditors read audit logs, never secret values (spec, section 3).</li>
- *   <li>ADMINISTRATOR gets no automatic access: admins manage users and groups but do not
- *       automatically see secret values (spec, section 4.7) — they need a grant like anyone else.</li>
+ *   <li>AUDITOR never reaches a resource — not even through a group: auditors read audit logs,
+ *       never secret values (spec, section 3).</li>
+ *   <li>ADMINISTRATOR gets no automatic access (spec 4.7) — they need a grant like anyone else.</li>
  * </ul>
- * Inheritance (project → folder → secret) and groups come with E6 and change only {@link #levelOf}.
  */
 @Service
 public class AccessControl {
@@ -39,21 +48,79 @@ public class AccessControl {
     private static final Logger log = LoggerFactory.getLogger(AccessControl.class);
 
     private final AccessGrantRepository accessGrantRepository;
+    private final GroupAccessGrantRepository groupAccessGrantRepository;
+    private final GroupMembership groupMembership;
+    private final FolderRepository folderRepository;
+    private final SecretRepository secretRepository;
 
-    public AccessControl(AccessGrantRepository accessGrantRepository) {
+    public AccessControl(
+            AccessGrantRepository accessGrantRepository,
+            GroupAccessGrantRepository groupAccessGrantRepository,
+            GroupMembership groupMembership,
+            FolderRepository folderRepository,
+            SecretRepository secretRepository) {
         this.accessGrantRepository = accessGrantRepository;
+        this.groupAccessGrantRepository = groupAccessGrantRepository;
+        this.groupMembership = groupMembership;
+        this.folderRepository = folderRepository;
+        this.secretRepository = secretRepository;
     }
 
-    /** The caller's effective level on a resource; no grant means NO_ACCESS. */
+    /**
+     * The caller's effective level on a resource (spec 4.4: inheritance project → folder → secret
+     * with override). Starting at the resource itself and walking up to its vault, the first level
+     * that has any grant for the caller — their own or one of their groups' — decides, even if it
+     * is lower than the one above it (override). On that level the highest of own and group grants
+     * wins. No grant anywhere on the way means NO_ACCESS. An auditor never gets access.
+     */
     @Transactional(readOnly = true)
     public AccessLevel levelOf(AuthPrincipal principal, ResourceRef resource) {
         if (principal.role() == Role.AUDITOR) {
             return AccessLevel.NO_ACCESS;
         }
-        return accessGrantRepository
-                .findByUserIdAndResourceTypeAndResourceId(principal.userId(), resource.type(), resource.id())
+        var groupIds = groupMembership.groupIdsOf(principal.userId());
+        @Nullable ResourceRef current = resource;
+        while (current != null) {
+            var granted = grantedOn(principal.userId(), groupIds, current);
+            if (granted.isPresent()) {
+                return granted.get();
+            }
+            current = parentOf(current);
+        }
+        return AccessLevel.NO_ACCESS;
+    }
+
+    /** The highest level the user holds on exactly this resource, own or through a group; empty if none. */
+    private Optional<AccessLevel> grantedOn(UUID userId, Set<UUID> groupIds, ResourceRef resource) {
+        var own = accessGrantRepository
+                .findByUserIdAndResourceTypeAndResourceId(userId, resource.type(), resource.id())
                 .map(AccessGrant::getAccessLevel)
-                .orElse(AccessLevel.NO_ACCESS);
+                .stream();
+        Stream<AccessLevel> viaGroups = groupIds.isEmpty()
+                ? Stream.empty()
+                : groupAccessGrantRepository
+                        .findAllByGroupIdInAndResourceTypeAndResourceId(groupIds, resource.type(), resource.id())
+                        .stream()
+                        .map(GroupAccessGrant::getAccessLevel);
+        return Stream.concat(own, viaGroups).max(Enum::compareTo);
+    }
+
+    /** Where a resource sits: a folder in its vault, a secret in its folder or directly in its vault. */
+    private @Nullable ResourceRef parentOf(ResourceRef resource) {
+        return switch (resource.type()) {
+            case FOLDER -> folderRepository.findById(resource.id())
+                    .map(folder -> new ResourceRef(ResourceType.VAULT, folder.getVaultId()))
+                    .orElse(null);
+            case SECRET -> secretRepository.findById(resource.id())
+                    .map(secret -> {
+                        UUID folderId = secret.getFolderId();
+                        return folderId != null
+                                ? new ResourceRef(ResourceType.FOLDER, folderId)
+                                : new ResourceRef(ResourceType.VAULT, secret.getVaultId());
+                    })
+                    .orElse(null);
+            case VAULT, PROJECT -> null;
+        };
     }
 
     /** {@link #levelOf} as a response for the frontend. */
@@ -76,22 +143,29 @@ public class AccessControl {
         }
     }
 
-        /**
+    /**
      * The ids of all resources of one type the caller can reach with at least {@code minimum} —
-     * e.g. the vaults to list for a member. Same role rules as {@link #levelOf}: an auditor gets none.
+     * their own grants and their groups' grants. An auditor gets none.
      */
     @Transactional(readOnly = true)
     public Set<UUID> resourceIdsOf(AuthPrincipal principal, ResourceType type, AccessLevel minimum) {
         if (principal.role() == Role.AUDITOR) {
             return Set.of();
         }
-        return accessGrantRepository.findAllByUserIdAndResourceType(principal.userId(), type).stream()
+        var ids = new HashSet<UUID>();
+        accessGrantRepository.findAllByUserIdAndResourceType(principal.userId(), type).stream()
                 .filter(grant -> grant.getAccessLevel().includes(minimum))
-                .map(AccessGrant::getResourceId)
-                .collect(Collectors.toUnmodifiableSet());
+                .forEach(grant -> ids.add(grant.getResourceId()));
+        var groupIds = groupMembership.groupIdsOf(principal.userId());
+        if (!groupIds.isEmpty()) {
+            groupAccessGrantRepository.findAllByGroupIdInAndResourceType(groupIds, type).stream()
+                    .filter(grant -> grant.getAccessLevel().includes(minimum))
+                    .forEach(grant -> ids.add(grant.getResourceId()));
+        }
+        return Set.copyOf(ids);
     }
 
-    /** Everyone with a grant on the resource and their level — "who has access to this?" (spec 4.4). */
+    /** Every user with a direct grant on the resource and their level (spec 4.4). */
     @Transactional(readOnly = true)
     public List<ResourceMember> membersOf(ResourceRef resource) {
         return accessGrantRepository.findAllByResourceTypeAndResourceId(resource.type(), resource.id()).stream()
@@ -99,13 +173,18 @@ public class AccessControl {
                 .toList();
     }
 
-    /**
-     * Sets a user's level on a resource, replacing any previous one; NO_ACCESS removes the grant.
-     * Building block for E4 (the creator of a vault gets MANAGE) and E6 (sharing).
-     */
+    /** Every group with a grant on the resource and its level. */
+    @Transactional(readOnly = true)
+    public List<ResourceGroupMember> groupMembersOf(ResourceRef resource) {
+        return groupAccessGrantRepository.findAllByResourceTypeAndResourceId(resource.type(), resource.id()).stream()
+                .map(grant -> new ResourceGroupMember(grant.getGroupId(), grant.getAccessLevel()))
+                .toList();
+    }
+
+    /** Sets a user's level on a resource, replacing any previous one; NO_ACCESS removes the grant. */
     @Transactional
     public void grant(UUID userId, ResourceRef resource, AccessLevel level) {
-        if (level == AccessLevel.NO_ACCESS) {
+        if (level == AccessLevel.NO_ACCESS && resource.type() == ResourceType.VAULT) {
             revoke(userId, resource);
             return;
         }
@@ -128,9 +207,50 @@ public class AccessControl {
                 });
     }
 
+    /** Sets a group's level on a resource, replacing any previous one; NO_ACCESS removes the grant. */
+    @Transactional
+    public void grantToGroup(UUID groupId, ResourceRef resource, AccessLevel level) {
+        if (level == AccessLevel.NO_ACCESS && resource.type() == ResourceType.VAULT) {
+            revokeFromGroup(groupId, resource);
+            return;
+        }
+        var grant = groupAccessGrantRepository
+                .findByGroupIdAndResourceTypeAndResourceId(groupId, resource.type(), resource.id())
+                .orElseGet(() -> newGroupGrant(groupId, resource));
+        grant.setAccessLevel(level);
+        groupAccessGrantRepository.save(grant);
+        log.info("Granted {} on {} {} to group {}", level, resource.type(), resource.id(), groupId);
+    }
+
+    /** Removes a group's grant on a resource, if there is one. */
+    @Transactional
+    public void revokeFromGroup(UUID groupId, ResourceRef resource) {
+        groupAccessGrantRepository
+                .findByGroupIdAndResourceTypeAndResourceId(groupId, resource.type(), resource.id())
+                .ifPresent(grant -> {
+                    groupAccessGrantRepository.delete(grant);
+                    log.info("Revoked access on {} {} from group {}", resource.type(), resource.id(), groupId);
+                });
+    }
+
+    /** Removes every user and group grant on a resource that is being deleted. */
+    @Transactional
+    public void revokeAll(ResourceRef resource) {
+        accessGrantRepository.deleteAllByResource(resource.type(), resource.id());
+        groupAccessGrantRepository.deleteAllByResource(resource.type(), resource.id());
+    }
+
     private static AccessGrant newGrant(UUID userId, ResourceRef resource) {
         var grant = new AccessGrant();
         grant.setUserId(userId);
+        grant.setResourceType(resource.type());
+        grant.setResourceId(resource.id());
+        return grant;
+    }
+
+    private static GroupAccessGrant newGroupGrant(UUID groupId, ResourceRef resource) {
+        var grant = new GroupAccessGrant();
+        grant.setGroupId(groupId);
         grant.setResourceType(resource.type());
         grant.setResourceId(resource.id());
         return grant;

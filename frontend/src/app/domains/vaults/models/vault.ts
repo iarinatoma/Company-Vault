@@ -34,3 +34,17 @@ export interface VaultMember {
   readonly email: string;
   readonly accessLevel: AccessLevel;
 }
+
+
+/** A group with access to a vault — every member of the group gets at least this level. */
+export interface VaultGroupMember {
+  readonly groupId: string;
+  readonly name: string;
+  readonly accessLevel: AccessLevel;
+}
+
+/** A group as the "add group" picker shows it. */
+export interface GroupOption {
+  readonly id: string;
+  readonly name: string;
+}

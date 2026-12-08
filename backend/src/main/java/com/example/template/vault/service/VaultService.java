@@ -1,7 +1,6 @@
 package com.example.template.vault.service;
 
 import com.example.template.access.service.AccessControl;
-import com.example.template.access.repository.AccessGrantRepository;
 import com.example.template.keys.service.EnvelopeEncryption;
 import com.example.template.shared.error.ApiException;
 import com.example.template.shared.error.ErrorCode;
@@ -45,7 +44,6 @@ public class VaultService {
     private final EnvelopeEncryption envelopeEncryption;
     private final SecretRepository secretRepository;
     private final FolderRepository folderRepository;
-    private final AccessGrantRepository accessGrantRepository;
 
     public VaultService(
             VaultRepository vaultRepository,
@@ -53,15 +51,13 @@ public class VaultService {
             AccessControl accessControl,
             EnvelopeEncryption envelopeEncryption,
             SecretRepository secretRepository,
-            FolderRepository folderRepository,
-            AccessGrantRepository accessGrantRepository) {
+            FolderRepository folderRepository) {
         this.vaultRepository = vaultRepository;
         this.userRepository = userRepository;
         this.accessControl = accessControl;
         this.envelopeEncryption = envelopeEncryption;
         this.secretRepository = secretRepository;
         this.folderRepository = folderRepository;
-        this.accessGrantRepository = accessGrantRepository;
     }
 
     /**
@@ -196,7 +192,7 @@ public class VaultService {
         envelopeEncryption.deleteKey(resource);
         secretRepository.deleteAllByVaultId(id);
         folderRepository.deleteAllByVaultId(id);
-        accessGrantRepository.deleteAllByResource(ResourceType.VAULT, id);
+        accessControl.revokeAll(resource);
         vaultRepository.deleteById(id);
         log.info("Vault {} permanently deleted by {}", id, principal.userId());
     }

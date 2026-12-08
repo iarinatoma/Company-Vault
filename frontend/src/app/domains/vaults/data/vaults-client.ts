@@ -2,7 +2,14 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { APP_CONFIG } from '@app/shared/config/util/app-config';
-import { CreateProjectVaultInput, CreateVaultInput, Vault, VaultMember } from '@app/vaults/models/vault';
+import {
+  CreateProjectVaultInput,
+  CreateVaultInput,
+  GroupOption,
+  Vault,
+  VaultGroupMember,
+  VaultMember,
+} from '@app/vaults/models/vault';
 import { AccessLevel } from '@app/shared/auth/models/access';
 
 /** Thin HTTP layer for `/api/v1/vaults` (creating is ADMIN-only; the backend decides what you see). */
@@ -51,6 +58,28 @@ export class VaultsClient {
       `${this.url}/${encodeURIComponent(vaultId)}/members/${encodeURIComponent(userId)}`,
     );
   }
+
+
+  groups(vaultId: string): Observable<VaultGroupMember[]> {
+    return this.http.get<VaultGroupMember[]>(`${this.url}/${encodeURIComponent(vaultId)}/members/groups`);
+  }
+
+  groupOptions(vaultId: string): Observable<GroupOption[]> {
+    return this.http.get<GroupOption[]>(`${this.url}/${encodeURIComponent(vaultId)}/members/group-options`);
+  }
+
+  setGroupLevel(vaultId: string, groupId: string, accessLevel: AccessLevel): Observable<VaultGroupMember> {
+    return this.http.put<VaultGroupMember>(
+      `${this.url}/${encodeURIComponent(vaultId)}/members/groups/${encodeURIComponent(groupId)}`,
+      { accessLevel },
+    );
+  }
+
+  removeGroup(vaultId: string, groupId: string): Observable<void> {
+    return this.http.delete<void>(
+      `${this.url}/${encodeURIComponent(vaultId)}/members/groups/${encodeURIComponent(groupId)}`,
+    );
+  }  
 
   update(id: string, name: string, description: string | null): Observable<Vault> {
     return this.http.put<Vault>(`${this.url}/${encodeURIComponent(id)}`, { name, description });

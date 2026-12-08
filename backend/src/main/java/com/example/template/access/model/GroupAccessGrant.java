@@ -1,0 +1,40 @@
+package com.example.template.access.model;
+
+import com.example.template.shared.model.BaseEntity;
+import com.example.template.shared.security.AccessLevel;
+import com.example.template.shared.security.ResourceType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import java.util.UUID;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/**
+ * One group's access level on one resource (spec 4.4: access for a user or a group). Every
+ * member of the group gets at least this level. At most one row per group and resource.
+ */
+@Entity
+@Table(name = "group_access_grants")
+@Getter
+@Setter
+@NoArgsConstructor
+public class GroupAccessGrant extends BaseEntity {
+
+    @Column(name = "group_id", nullable = false)
+    private UUID groupId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "resource_type", nullable = false, length = 32)
+    private ResourceType resourceType;
+
+    @Column(name = "resource_id", nullable = false)
+    private UUID resourceId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "access_level", nullable = false, length = 16)
+    private AccessLevel accessLevel;
+}

@@ -6,7 +6,7 @@ import { ConfirmDialog } from '@app/home/ui/confirm-dialog/confirm-dialog';
 import { AuthStore } from '@app/shared/auth/data/auth-store';
 import { AccessLevel, hasAccess } from '@app/shared/auth/models/access';
 import { VaultDetailStore } from '@app/vaults/data/vault-detail-store';
-import { VaultMember } from '@app/vaults/models/vault';
+import { VaultGroupMember, VaultMember } from '@app/vaults/models/vault';
 import { SecretsPanel } from '@app/secrets/ui/secrets-panel/secrets-panel';
 
 interface MemberFormModel {
@@ -32,6 +32,9 @@ export class VaultDetail implements OnInit {
   protected readonly hasAccess = hasAccess;  
   protected readonly grantableLevels: readonly AccessLevel[] = ['READ', 'WRITE', 'MANAGE'];
   protected readonly removing = signal<VaultMember | null>(null);
+  protected readonly removingGroup = signal<VaultGroupMember | null>(null);
+  protected readonly newGroupId = signal('');
+  protected readonly newGroupLevel = signal<AccessLevel>('READ');
   protected readonly renaming = signal(false);
   protected readonly archiving = signal(false);
   protected readonly deleting = signal(false);
@@ -39,6 +42,7 @@ export class VaultDetail implements OnInit {
   protected readonly editDescription = signal('');
 
   protected readonly removeHeading = $localize`:@@vaultDetail.removeTitle:Remove member?`;
+  protected readonly removeGroupHeading = $localize`:@@vaultDetail.removeGroupTitle:Remove group?`;
   protected readonly removeLabel = $localize`:@@vaultDetail.confirmRemove:Remove`;
   protected readonly cancelLabel = $localize`:@@vaultDetail.cancel:Cancel`;
   protected readonly renameHeading = $localize`:@@vaultDetail.renameTitle:Rename vault?`;
@@ -58,7 +62,7 @@ export class VaultDetail implements OnInit {
   );
 
   ngOnInit(): void {
-    void this.store.load(this.vaultId(), this.isAdmin());
+    void this.store.load(this.vaultId(), this.isAdmin()).then(() => this.store.loadGroups());
   }
 
   protected async addMember(): Promise<void> {
@@ -88,6 +92,33 @@ export class VaultDetail implements OnInit {
     if (member === null) return;
     if (await this.store.removeMember(member.userId)) this.removing.set(null);
   }
+
+  protected async addGroup(): Promise<void> {
+    const groupId = this.newGroupId();
+    if (groupId === '') return;
+    if (await this.store.setGroupLevel(groupId, this.newGroupLevel())) {
+      this.newGroupId.set('');
+      this.newGroupLevel.set('READ');
+    }
+  }
+
+  protected async changeGroupLevel(group: VaultGroupMember, event: Event): Promise<void> {
+    const select = event.target as HTMLSelectElement;
+    const level = select.value as AccessLevel;
+    if (level === group.accessLevel) return;
+    if (!(await this.store.setGroupLevel(group.groupId, level))) select.value = group.accessLevel;
+  }
+
+  protected openRemoveGroup(group: VaultGroupMember): void {
+    this.store.clearSaveError();
+    this.removingGroup.set(group);
+  }
+
+  protected async confirmRemoveGroup(): Promise<void> {
+    const group = this.removingGroup();
+    if (group === null) return;
+    if (await this.store.removeGroup(group.groupId)) this.removingGroup.set(null);
+  }  
 
   protected openRename(): void {
     const vault = this.store.vault();
