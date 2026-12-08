@@ -118,7 +118,21 @@ Ordner und Secrets, die mit Ihnen geteilt wurden.”*
 
 ---
 
-## 5. Exemple pe scurt
+## 5. Cine are acces la un secret
+
+Butonul *Access* de la fiecare secret (vizibil pentru cine are `MANAGE` pe secret) arată lista tuturor
+celor care pot vedea secretul. Pentru fiecare apar:
+- **nivelul efectiv**, calculat exact ca în regulile 1–3;
+- **sursa**: direct pe secret, din folder („vom Ordner …”) sau din vault („vom Tresor”);
+- **grupul**, dacă nivelul vine de la un grup („über Gruppe …”).
+
+Cine are `NO_ACCESS` (de exemplu printr-un override pe folder) nu apare, iar auditorii nu apar
+niciodată. Lista e doar de citit: accesul se schimbă din membrii vault-ului sau din *Access* la folder.
+Administratorul poate vedea lista la orice secret, în afara vaulturilor personale.
+
+---
+
+## 6. Exemple pe scurt
 
 | Situație                                                            | Rezultat                                        |
 |----------------------------------------------------------------------|--------------------------------------------------|
@@ -135,7 +149,7 @@ Ordner und Secrets, die mit Ihnen geteilt wurden.”*
 
 ---
 
-## 6. Ce se vede în interfață
+## 7. Ce se vede în interfață
 
 Butoanele urmează nivelul pe **fiecare** element, nu doar pe vault:
 
@@ -144,6 +158,7 @@ Butoanele urmează nivelul pe **fiecare** element, nu doar pe vault:
 | *Show*, *Copy*                | `READ` pe secret                                                       |
 | *Edit*, *Move*                | `WRITE` pe secret                                                      |
 | *Delete* (secret)             | `MANAGE` pe secret                                                     |
+| *Access* (secret)             | `MANAGE` pe secret — lista „cine are acces”                            |
 | mutare în alt vault           | `MANAGE` pe secret                                                     |
 | *Share* (link unic)           | `MANAGE` pe vault                                                      |
 | *New secret*                  | `WRITE` pe folderul selectat; fără folder selectat, `WRITE` pe vault   |
@@ -155,7 +170,7 @@ Butoanele urmează nivelul pe **fiecare** element, nu doar pe vault:
 
 ---
 
-## 7. Detalii tehnice
+## 8. Detalii tehnice
 
 ### Cum se calculează nivelul (`AccessControl.levelOf`)
 
@@ -187,7 +202,8 @@ Astfel, cine nu are acces la vault nu poate afla dacă un anumit secret există.
 | membrii vault-ului                    | `vault/service/VaultMemberService.java`, `vault/api/VaultMemberController.java` |
 | accesul pe folder                     | `folder/service/FolderMemberService.java`, `folder/api/FolderMemberController.java` |
 | secrete / foldere după nivel          | `secret/service/SecretService.java`, `folder/service/FolderService.java` |
-| interfață                             | `frontend/.../secrets/ui/secrets-panel/`, `frontend/.../vaults/ui/folder-access-dialog/` |
+| „cine are acces la un secret”         | `AccessControl.whoCanReach`, `secret/service/SecretAccessService.java`, `secret/api/SecretAccessController.java` |
+| interfață                             | `frontend/.../secrets/ui/secrets-panel/`, `frontend/.../secrets/ui/secret-access-dialog/`, `frontend/.../vaults/ui/folder-access-dialog/` |
 
 ### Endpoint-uri
 
@@ -199,14 +215,18 @@ Astfel, cine nu are acces la vault nu poate afla dacă un anumit secret există.
 /api/v1/vaults/{vaultId}/members/groups/{groupId}      PUT, DELETE
 
 /api/v1/vaults/{vaultId}/folders/{folderId}/members    (aceleași rute ca la vault)
+
+/api/v1/vaults/{vaultId}/secrets/{secretId}/access     GET  (cine are acces la secret)
 ```
 
 ### Teste
 
 - `AccessControlTest`: moștenire, override, grupuri, revocare la scoaterea din vault.
+- `AccessControlWhoCanReachTest`: lista „cine are acces” (sursa, grupul, override-ul la `NO_ACCESS`).
 - `VaultMemberControllerIT`, cap-coadă prin API:
   - folder cu `NO_ACCESS` ascunde folderul și secretele;
   - override `READ` pe folder blochează editarea doar acolo;
   - acces doar pe un folder: vezi doar acel folder;
-  - scos din vault: pierzi și accesul pe foldere.
+  - scos din vault: pierzi și accesul pe foldere;
+  - „cine are acces la un secret”: nivel și sursă per persoană; un cititor nu are voie să vadă lista, adminul are.
 - `SecretServiceTest`, `FolderServiceTest`, `VaultServiceTest`: verificările pe fiecare operație.
