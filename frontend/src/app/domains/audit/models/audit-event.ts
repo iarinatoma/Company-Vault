@@ -2,6 +2,8 @@ export type AuditAction =
   | 'LOGIN'
   | 'LOGIN_FAILED'
   | 'LOGOUT'
+  | 'TWO_FACTOR_CHALLENGE'
+  | 'TWO_FACTOR_FAILED'
   | 'SECRET_VIEWED'
   | 'SECRET_COPIED'
   | 'SECRET_CREATED'
@@ -20,7 +22,14 @@ export type AuditAction =
   | 'USER_UPDATED'
   | 'USER_DELETED'
   | 'EXPORT'
-  | 'ADMIN_ACTION';
+  | 'EXPORTED'
+  | 'ADMIN_ACTION'
+  | 'ACCESS_REQUEST_APPROVED'
+  | 'ACCESS_REQUEST_DENIED'
+  | 'ACCESS_REQUEST_WITHDRAWN'
+  | 'GROUP_CREATED'
+  | 'GROUP_UPDATED'
+  | 'GROUP_DELETED';
 
 export interface AuditEvent {
   readonly id: string;

@@ -16,10 +16,10 @@ import { secretValueLabel, webUrl } from '@app/secrets/util/secret-fields';
 })
 export class SecretValue {
   readonly type = input.required<SecretType>();
-  /** Null while masked; set only after an explicit "Show". */
-  readonly revealed = input<RevealedSecret | null>(null);
   readonly vaultId = input<string | null>(null);
   readonly secretId = input<string | null>(null);
+  /** Null while masked; set only after an explicit "Show". */
+  readonly revealed = input<RevealedSecret | null>(null);
 
   private readonly clipboard = inject(SecureClipboard);
   private readonly secrets = inject(SecretsClient);
