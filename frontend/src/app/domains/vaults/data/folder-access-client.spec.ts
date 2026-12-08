@@ -33,7 +33,7 @@ describe('FolderAccessClient', () => {
     const request = http.expectOne(BASE);
 
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ email: 'bob@example.com', accessLevel: 'NO_ACCESS' });
+    expect(request.request.body).toEqual({ email: 'bob@example.com', accessLevel: 'NO_ACCESS', expiresAt: null });
     request.flush({ userId: 'u-1', email: 'bob@example.com', accessLevel: 'NO_ACCESS' });
 
     expect((await added).accessLevel).toBe('NO_ACCESS');
@@ -44,7 +44,7 @@ describe('FolderAccessClient', () => {
     const request = http.expectOne(`${BASE}/groups/g-1`);
 
     expect(request.request.method).toBe('PUT');
-    expect(request.request.body).toEqual({ accessLevel: 'WRITE' });
+    expect(request.request.body).toEqual({ accessLevel: 'WRITE', expiresAt: null });
     request.flush({ groupId: 'g-1', name: 'DevOps', accessLevel: 'WRITE' });
 
     expect((await set).name).toBe('DevOps');

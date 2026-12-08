@@ -77,20 +77,20 @@ export class VaultDetailStore {
     }
   }
 
-  setGroupLevel(groupId: string, level: AccessLevel): Promise<boolean> {
-    return this.writeGroups((id) => this.client.setGroupLevel(id, groupId, level));
+  setGroupLevel(groupId: string, level: AccessLevel, expiresAt: string | null = null): Promise<boolean> {
+    return this.writeGroups((id) => this.client.setGroupLevel(id, groupId, level, expiresAt));
   }
 
   removeGroup(groupId: string): Promise<boolean> {
     return this.writeGroups((id) => this.client.removeGroup(id, groupId));
   }  
 
-  addMember(email: string, level: AccessLevel): Promise<boolean> {
-    return this.write((id) => this.client.addMember(id, email, level));
+  addMember(email: string, level: AccessLevel, expiresAt: string | null = null): Promise<boolean> {
+    return this.write((id) => this.client.addMember(id, email, level, expiresAt));
   }
 
-  updateMember(userId: string, level: AccessLevel): Promise<boolean> {
-    return this.write((id) => this.client.updateMember(id, userId, level));
+  updateMember(userId: string, level: AccessLevel, expiresAt: string | null = null): Promise<boolean> {
+    return this.write((id) => this.client.updateMember(id, userId, level, expiresAt));
   }
 
   removeMember(userId: string): Promise<boolean> {

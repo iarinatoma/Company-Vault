@@ -67,7 +67,14 @@
         <ul class="divide-y divide-slate-200">
           @for (member of store.members(); track member.userId) {
             <li class="flex items-center justify-between gap-4 px-6 py-3">
-              <span class="truncate text-sm text-slate-900">{{ member.email }}</span>
+              <div class="min-w-0">
+                <p class="truncate text-sm text-slate-900">{{ member.email }}</p>
+                @if (member.expiresAt) {
+                  <p class="text-xs text-amber-700">
+                    <ng-container i18n="@@vaultDetail.until">until</ng-container> {{ member.expiresAt | date: 'mediumDate' }}
+                  </p>
+                }
+              </div>
               <div class="flex shrink-0 items-center gap-2">
                 <select
                   class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
@@ -117,6 +124,16 @@
                 <option [value]="level">{{ level }}</option>
               }
             </select>
+            <label class="flex items-center gap-1 text-xs text-slate-500">
+              <span i18n="@@vaultDetail.memberUntil">until (optional)</span>
+              <input
+                type="date"
+                class="rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-900"
+                [min]="today"
+                [value]="newMemberUntil()"
+                (input)="newMemberUntil.set($any($event.target).value)"
+              />
+            </label>
             <button
               type="submit"
               class="rounded-md bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
@@ -132,7 +149,14 @@
         <ul class="divide-y divide-slate-200">
           @for (group of store.groups(); track group.groupId) {
             <li class="flex items-center justify-between gap-4 px-6 py-3">
-              <span class="truncate text-sm text-slate-900">{{ group.name }}</span>
+              <div class="min-w-0">
+                <p class="truncate text-sm text-slate-900">{{ group.name }}</p>
+                @if (group.expiresAt) {
+                  <p class="text-xs text-amber-700">
+                    <ng-container i18n="@@vaultDetail.groupUntil">until</ng-container> {{ group.expiresAt | date: 'mediumDate' }}
+                  </p>
+                }
+              </div>
               <div class="flex shrink-0 items-center gap-2">
                 <select
                   class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
@@ -183,6 +207,16 @@
                 <option [value]="level">{{ level }}</option>
               }
             </select>
+            <label class="flex items-center gap-1 text-xs text-slate-500">
+              <span i18n="@@vaultDetail.groupUntilLabel">until (optional)</span>
+              <input
+                type="date"
+                class="rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-900"
+                [min]="today"
+                [value]="newGroupUntil()"
+                (input)="newGroupUntil.set($any($event.target).value)"
+              />
+            </label>
             <button
               type="submit"
               class="rounded-md bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"

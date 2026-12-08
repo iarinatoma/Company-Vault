@@ -8,6 +8,7 @@ import { AccessLevel, hasAccess } from '@app/shared/auth/models/access';
 import { VaultDetailStore } from '@app/vaults/data/vault-detail-store';
 import { VaultGroupMember, VaultMember } from '@app/vaults/models/vault';
 import { SecretsPanel } from '@app/secrets/ui/secrets-panel/secrets-panel';
+import { todayAsDateInput, untilEndOfDay } from '@app/vaults/util/expiry';
 
 interface MemberFormModel {
   email: string;
@@ -35,6 +36,10 @@ export class VaultDetail implements OnInit {
   protected readonly removingGroup = signal<VaultGroupMember | null>(null);
   protected readonly newGroupId = signal('');
   protected readonly newGroupLevel = signal<AccessLevel>('READ');
+  /** Optional last day of access ("YYYY-MM-DD") for a new member or group (spec 4.4: time-limited access). */
+  protected readonly newMemberUntil = signal('');
+  protected readonly newGroupUntil = signal('');
+  protected readonly today = todayAsDateInput();
   protected readonly renaming = signal(false);
   protected readonly archiving = signal(false);
   protected readonly deleting = signal(false);
@@ -68,8 +73,9 @@ export class VaultDetail implements OnInit {
   protected async addMember(): Promise<void> {
     await submit(this.memberForm, async () => {
       const { email, accessLevel } = this.newMember();
-      if (await this.store.addMember(email.trim(), accessLevel)) {
+      if (await this.store.addMember(email.trim(), accessLevel, untilEndOfDay(this.newMemberUntil()))) {
         this.newMember.set({ email: '', accessLevel: 'READ' });
+        this.newMemberUntil.set('');
       }
     });
   }
@@ -78,8 +84,8 @@ export class VaultDetail implements OnInit {
     const select = event.target as HTMLSelectElement;
     const level = select.value as AccessLevel;
     if (level === member.accessLevel) return;
-    // If the server refuses (e.g. LAST_MANAGER), show the real level again.
-    if (!(await this.store.updateMember(member.userId, level))) select.value = member.accessLevel;
+    // Keeps the member's time limit. If the server refuses (e.g. LAST_MANAGER), show the real level again.
+    if (!(await this.store.updateMember(member.userId, level, member.expiresAt))) select.value = member.accessLevel;
   }
 
   protected openRemove(member: VaultMember): void {
@@ -96,9 +102,10 @@ export class VaultDetail implements OnInit {
   protected async addGroup(): Promise<void> {
     const groupId = this.newGroupId();
     if (groupId === '') return;
-    if (await this.store.setGroupLevel(groupId, this.newGroupLevel())) {
+    if (await this.store.setGroupLevel(groupId, this.newGroupLevel(), untilEndOfDay(this.newGroupUntil()))) {
       this.newGroupId.set('');
       this.newGroupLevel.set('READ');
+      this.newGroupUntil.set('');
     }
   }
 
@@ -106,7 +113,7 @@ export class VaultDetail implements OnInit {
     const select = event.target as HTMLSelectElement;
     const level = select.value as AccessLevel;
     if (level === group.accessLevel) return;
-    if (!(await this.store.setGroupLevel(group.groupId, level))) select.value = group.accessLevel;
+    if (!(await this.store.setGroupLevel(group.groupId, level, group.expiresAt))) select.value = group.accessLevel;
   }
 
   protected openRemoveGroup(group: VaultGroupMember): void {

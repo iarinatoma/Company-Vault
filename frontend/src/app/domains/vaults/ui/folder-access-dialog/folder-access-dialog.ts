@@ -1,9 +1,11 @@
+import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import { AccessLevel } from '@app/shared/auth/models/access';
 import { FolderAccessClient } from '@app/vaults/data/folder-access-client';
 import { GroupOption, VaultGroupMember, VaultMember } from '@app/vaults/models/vault';
+import { todayAsDateInput, untilEndOfDay } from '@app/vaults/util/expiry';
 
 /**
  * Who has their own access on one folder (spec 4.4): users and groups whose level here overrides
@@ -12,6 +14,7 @@ import { GroupOption, VaultGroupMember, VaultMember } from '@app/vaults/models/v
  */
 @Component({
   selector: 'app-folder-access-dialog',
+  imports: [DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './folder-access-dialog.html',
 })
@@ -39,6 +42,10 @@ export class FolderAccessDialog implements OnInit {
   protected readonly newUserLevel = signal<AccessLevel>('READ');
   protected readonly newGroupId = signal('');
   protected readonly newGroupLevel = signal<AccessLevel>('READ');
+  /** Optional last day of access ("YYYY-MM-DD"), spec 4.4: time-limited access. */
+  protected readonly newUserUntil = signal('');
+  protected readonly newGroupUntil = signal('');
+  protected readonly today = todayAsDateInput();
 
   async ngOnInit(): Promise<void> {
     try {
@@ -54,10 +61,14 @@ export class FolderAccessDialog implements OnInit {
   protected async addUser(): Promise<void> {
     const email = this.newEmail().trim();
     if (email === '') return;
-    const ok = await this.run(() => this.client.addUser(this.vaultId(), this.folderId(), email, this.newUserLevel()));
+    const until = untilEndOfDay(this.newUserUntil());
+    const ok = await this.run(() =>
+      this.client.addUser(this.vaultId(), this.folderId(), email, this.newUserLevel(), until),
+    );
     if (ok) {
       this.newEmail.set('');
       this.newUserLevel.set('READ');
+      this.newUserUntil.set('');
     }
   }
 
@@ -65,7 +76,10 @@ export class FolderAccessDialog implements OnInit {
     const select = event.target as HTMLSelectElement;
     const level = select.value as AccessLevel;
     if (level === member.accessLevel) return;
-    const ok = await this.run(() => this.client.updateUser(this.vaultId(), this.folderId(), member.userId, level));
+    // Keeps the user's time limit.
+    const ok = await this.run(() =>
+      this.client.updateUser(this.vaultId(), this.folderId(), member.userId, level, member.expiresAt),
+    );
     if (!ok) select.value = member.accessLevel;
   }
 
@@ -76,12 +90,14 @@ export class FolderAccessDialog implements OnInit {
   protected async addGroup(): Promise<void> {
     const groupId = this.newGroupId();
     if (groupId === '') return;
+    const until = untilEndOfDay(this.newGroupUntil());
     const ok = await this.run(() =>
-      this.client.setGroupLevel(this.vaultId(), this.folderId(), groupId, this.newGroupLevel()),
+      this.client.setGroupLevel(this.vaultId(), this.folderId(), groupId, this.newGroupLevel(), until),
     );
     if (ok) {
       this.newGroupId.set('');
       this.newGroupLevel.set('READ');
+      this.newGroupUntil.set('');
     }
   }
 
@@ -89,7 +105,10 @@ export class FolderAccessDialog implements OnInit {
     const select = event.target as HTMLSelectElement;
     const level = select.value as AccessLevel;
     if (level === group.accessLevel) return;
-    const ok = await this.run(() => this.client.setGroupLevel(this.vaultId(), this.folderId(), group.groupId, level));
+    // Keeps the group's time limit.
+    const ok = await this.run(() =>
+      this.client.setGroupLevel(this.vaultId(), this.folderId(), group.groupId, level, group.expiresAt),
+    );
     if (!ok) select.value = group.accessLevel;
   }
 
