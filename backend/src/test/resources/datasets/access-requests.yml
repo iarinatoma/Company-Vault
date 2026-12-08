@@ -1,0 +1,106 @@
+# Fixtures for AccessRequestIT only — datasets are per test class, never shared.
+# All password hashes are bcrypt-12 of TestUsers.PASSWORD ("Password123!").
+# Child tables are listed so the CLEAN_INSERT seeding deletes them first.
+users:
+  - id: "b7b7b7b7-0000-0000-0000-000000000001"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "requests-admin@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "ADMINISTRATOR"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+  - id: "b7b7b7b7-0000-0000-0000-000000000002"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "requests-manager@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "MEMBER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+  - id: "b7b7b7b7-0000-0000-0000-000000000003"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "requests-requester@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "MEMBER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+  - id: "b7b7b7b7-0000-0000-0000-000000000004"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "requests-auditor@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "AUDITOR"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+vaults:
+  - id: "b8b8b8b8-0000-0000-0000-000000000001"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    name: "Billing"
+    type: "PROJECT"
+    archived: false
+  - id: "b8b8b8b8-0000-0000-0000-000000000002"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    name: "Private"
+    type: "PERSONAL"
+    archived: false
+  - id: "b8b8b8b8-0000-0000-0000-000000000003"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    name: "Old Wiki"
+    type: "GENERAL"
+    archived: true
+access_grants:
+  - id: "b9b9b9b9-0000-0000-0000-000000000001"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    user_id: "b7b7b7b7-0000-0000-0000-000000000002"
+    resource_type: "VAULT"
+    resource_id: "b8b8b8b8-0000-0000-0000-000000000001"
+    access_level: "MANAGE"
+  - id: "b9b9b9b9-0000-0000-0000-000000000002"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    user_id: "b7b7b7b7-0000-0000-0000-000000000003"
+    resource_type: "VAULT"
+    resource_id: "b8b8b8b8-0000-0000-0000-000000000002"
+    access_level: "MANAGE"
+  - id: "b9b9b9b9-0000-0000-0000-000000000003"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    user_id: "b7b7b7b7-0000-0000-0000-000000000002"
+    resource_type: "VAULT"
+    resource_id: "b8b8b8b8-0000-0000-0000-000000000003"
+    access_level: "MANAGE"
+  - id: "b9b9b9b9-0000-0000-0000-000000000004"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    user_id: "b7b7b7b7-0000-0000-0000-000000000003"
+    resource_type: "VAULT"
+    resource_id: "b8b8b8b8-0000-0000-0000-000000000003"
+    access_level: "READ"
+data_keys: []
+refresh_tokens: []
+recovery_codes: []
+consumed_two_factor_tokens: []
+password_reset_tokens: []
+secrets: []
+folders: []
+user_groups: []
+user_group_members: []
+group_access_grants: []
+access_requests: []

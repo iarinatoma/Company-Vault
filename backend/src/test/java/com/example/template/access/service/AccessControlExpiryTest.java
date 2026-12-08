@@ -118,6 +118,50 @@ class AccessControlExpiryTest {
     }
 
     @Test
+    @DisplayName("an expired temporary upgrade falls back to the level underneath at once")
+    void expiredUpgrade_fallsBack() {
+        var upgrade = grant(VAULT, WRITE, Instant.now().minus(Duration.ofMinutes(1)));
+        upgrade.setFallbackLevel(READ);
+        when(accessGrantRepository.findByUserIdAndResourceTypeAndResourceId(USER_ID, VAULT.type(), VAULT.id()))
+                .thenReturn(Optional.of(upgrade));
+
+        assertThat(accessControl.levelOf(MEMBER, VAULT)).isEqualTo(READ);
+    }
+
+    @Test
+    @DisplayName("a higher level with an end date on top of READ is stored as an upgrade that falls back to READ")
+    void grantUpgrade_storesFallback() {
+        Instant until = Instant.now().plus(Duration.ofDays(7));
+        when(accessGrantRepository.findByUserIdAndResourceTypeAndResourceId(USER_ID, VAULT.type(), VAULT.id()))
+                .thenReturn(Optional.of(grant(VAULT, READ, null)));
+
+        accessControl.grant(USER_ID, VAULT, WRITE, until);
+
+        var saved = ArgumentCaptor.forClass(AccessGrant.class);
+        verify(accessGrantRepository).save(saved.capture());
+        assertThat(saved.getValue().getAccessLevel()).isEqualTo(WRITE);
+        assertThat(saved.getValue().getExpiresAt()).isEqualTo(until);
+        assertThat(saved.getValue().getFallbackLevel()).isEqualTo(READ);
+    }
+
+    @Test
+    @DisplayName("removeExpired turns an expired upgrade back into its base instead of deleting it")
+    void removeExpired_restoresTheBase() {
+        Instant now = Instant.now();
+        var upgrade = grant(VAULT, WRITE, now.minus(Duration.ofMinutes(5)));
+        upgrade.setFallbackLevel(READ);
+        when(accessGrantRepository.findAllByExpiresAtBefore(now)).thenReturn(List.of(upgrade));
+
+        accessControl.removeExpired(now);
+
+        verify(accessGrantRepository).save(upgrade);
+        verify(accessGrantRepository, org.mockito.Mockito.never()).delete(upgrade);
+        assertThat(upgrade.getAccessLevel()).isEqualTo(READ);
+        assertThat(upgrade.getExpiresAt()).isNull();
+        assertThat(upgrade.getFallbackLevel()).isNull();
+    }
+
+    @Test
     @DisplayName("removeExpired deletes expired grants; an expired vault grant also looks for grants inside the vault")
     void removeExpired_deletesExpiredGrants() {
         Instant now = Instant.now();

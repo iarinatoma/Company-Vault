@@ -74,7 +74,11 @@ public class FolderMemberService {
                 .collect(Collectors.toMap(User::requireId, User::getEmail));
         return members.stream()
                 .map(member -> new VaultMemberResponse(
-                        member.userId(), emails.getOrDefault(member.userId(), ""), member.level(), member.expiresAt()))
+                        member.userId(),
+                        emails.getOrDefault(member.userId(), ""),
+                        member.level(),
+                        member.expiresAt(),
+                        member.thenLevel()))
                 .sorted(Comparator.comparing(VaultMemberResponse::email))
                 .toList();
     }
@@ -116,7 +120,11 @@ public class FolderMemberService {
                 grants.stream().map(ResourceGroupMember::groupId).toList());
         return grants.stream()
                 .map(grant -> new VaultGroupMemberResponse(
-                        grant.groupId(), names.getOrDefault(grant.groupId(), ""), grant.level(), grant.expiresAt()))
+                        grant.groupId(),
+                        names.getOrDefault(grant.groupId(), ""),
+                        grant.level(),
+                        grant.expiresAt(),
+                        grant.thenLevel()))
                 .sorted(Comparator.comparing(VaultGroupMemberResponse::name))
                 .toList();
     }
@@ -145,7 +153,7 @@ public class FolderMemberService {
         accessControl.grantToGroup(groupId, folder, level, expiresAt);
         log.info("Group {} set to {} on folder {} by {}", groupId, level, folderId, principal.userId());
         var name = groupMembership.namesOf(List.of(groupId)).getOrDefault(groupId, "");
-        return new VaultGroupMemberResponse(groupId, name, level, expiresAt);
+        return new VaultGroupMemberResponse(groupId, name, level, expiresAt, null);
     }
 
     /** Removes a group's grant on the folder: its members fall back to what they inherit. */
@@ -169,7 +177,7 @@ public class FolderMemberService {
         }
         accessControl.grant(user.requireId(), folder, level, expiresAt);
         log.info("User {} set to {} on folder {} by {}", user.requireId(), level, folder.id(), principal.userId());
-        return new VaultMemberResponse(user.requireId(), user.getEmail(), level, expiresAt);
+        return new VaultMemberResponse(user.requireId(), user.getEmail(), level, expiresAt, null);
     }
 
     /** No grants inside a personal vault (private, spec 4.2) or an archived vault (read-only). */

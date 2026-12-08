@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Access requests (spec 4.4, optional): a user asks for a level on a vault or a folder, and
+         someone who manages it approves or denies. The requester and the vault go with their rows
+         (cascade); a folder is a plain resource id like in access_grants. -->
+    <changeSet id="2026-12-08-12-00-create-access-requests" author="iarina-toma">
+        <createTable tableName="access_requests">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="requester_id" type="uuid">
+                <constraints nullable="false"
+                             foreignKeyName="fk_access_requests_requester"
+                             references="users(id)"
+                             deleteCascade="true"/>
+            </column>
+            <column name="vault_id" type="uuid">
+                <constraints nullable="false"
+                             foreignKeyName="fk_access_requests_vault"
+                             references="vaults(id)"
+                             deleteCascade="true"/>
+            </column>
+            <column name="resource_type" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resource_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="access_level" type="varchar(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reason" type="varchar(500)"/>
+            <column name="requested_until" type="timestamptz"/>
+            <column name="status" type="varchar(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="decided_by" type="uuid"/>
+            <column name="decided_at" type="timestamptz"/>
+        </createTable>
+        <createIndex tableName="access_requests" indexName="ix_access_requests_vault_status">
+            <column name="vault_id"/>
+            <column name="status"/>
+        </createIndex>
+        <createIndex tableName="access_requests" indexName="ix_access_requests_requester">
+            <column name="requester_id"/>
+        </createIndex>
+        <!-- At most one open request per person and resource. -->
+        <sql>
+            CREATE UNIQUE INDEX uq_access_requests_one_pending
+                ON access_requests (requester_id, resource_type, resource_id)
+                WHERE status = 'PENDING'
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

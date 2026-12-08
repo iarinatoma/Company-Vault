@@ -78,8 +78,8 @@ class VaultMemberServiceTest {
         var bob = user(UUID.randomUUID(), "bob@example.com", Role.MEMBER);
         var ana = user(UUID.randomUUID(), "ana@example.com", Role.MEMBER);
         when(accessControl.membersOf(VAULT)).thenReturn(List.of(
-                new ResourceMember(bob.requireId(), AccessLevel.READ, null),
-                new ResourceMember(ana.requireId(), AccessLevel.MANAGE, null)));
+                new ResourceMember(bob.requireId(), AccessLevel.READ, null, null),
+                new ResourceMember(ana.requireId(), AccessLevel.MANAGE, null, null)));
         when(userRepository.findAllById(any())).thenReturn(List.of(bob, ana));
 
         var members = service.list(MANAGER, VAULT_ID);
@@ -148,7 +148,7 @@ class VaultMemberServiceTest {
     void update_lastManager_isRejected() {
         var manager = user(MANAGER.userId(), "manager@example.com", Role.MEMBER);
         when(userRepository.findById(manager.requireId())).thenReturn(Optional.of(manager));
-        when(accessControl.membersOf(VAULT)).thenReturn(List.of(new ResourceMember(manager.requireId(), AccessLevel.MANAGE, null)));
+        when(accessControl.membersOf(VAULT)).thenReturn(List.of(new ResourceMember(manager.requireId(), AccessLevel.MANAGE, null, null)));
 
         assertThatThrownBy(() -> service.update(MANAGER, VAULT_ID, manager.requireId(), new UpdateVaultMemberRequest(AccessLevel.READ, null)))
                 .extracting(exception -> ((ApiException) exception).errorCode())
@@ -159,7 +159,7 @@ class VaultMemberServiceTest {
     @Test
     @DisplayName("the last manager cannot be removed")
     void remove_lastManager_isRejected() {
-        when(accessControl.membersOf(VAULT)).thenReturn(List.of(new ResourceMember(MANAGER.userId(), AccessLevel.MANAGE, null)));
+        when(accessControl.membersOf(VAULT)).thenReturn(List.of(new ResourceMember(MANAGER.userId(), AccessLevel.MANAGE, null, null)));
 
         assertThatThrownBy(() -> service.remove(MANAGER, VAULT_ID, MANAGER.userId()))
                 .extracting(exception -> ((ApiException) exception).errorCode())
@@ -172,8 +172,8 @@ class VaultMemberServiceTest {
     void remove_member_revokesAccess() {
         UUID other = UUID.randomUUID();
         when(accessControl.membersOf(VAULT)).thenReturn(List.of(
-                new ResourceMember(MANAGER.userId(), AccessLevel.MANAGE, null),
-                new ResourceMember(other, AccessLevel.WRITE, null)));
+                new ResourceMember(MANAGER.userId(), AccessLevel.MANAGE, null, null),
+                new ResourceMember(other, AccessLevel.WRITE, null, null)));
 
         service.remove(MANAGER, VAULT_ID, other);
 

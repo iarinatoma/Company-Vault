@@ -66,7 +66,11 @@ public class VaultMemberService {
         Map<UUID, String> emails = emailsOf(members);
         return members.stream()
                 .map(member -> new VaultMemberResponse(
-                        member.userId(), emails.getOrDefault(member.userId(), ""), member.level(), member.expiresAt()))
+                        member.userId(),
+                        emails.getOrDefault(member.userId(), ""),
+                        member.level(),
+                        member.expiresAt(),
+                        member.thenLevel()))
                 .sorted(Comparator.comparing(VaultMemberResponse::email))
                 .toList();
     }
@@ -110,7 +114,11 @@ public class VaultMemberService {
                 grants.stream().map(ResourceGroupMember::groupId).toList());
         return grants.stream()
                 .map(grant -> new VaultGroupMemberResponse(
-                        grant.groupId(), names.getOrDefault(grant.groupId(), ""), grant.level(), grant.expiresAt()))
+                        grant.groupId(),
+                        names.getOrDefault(grant.groupId(), ""),
+                        grant.level(),
+                        grant.expiresAt(),
+                        grant.thenLevel()))
                 .sorted(Comparator.comparing(VaultGroupMemberResponse::name))
                 .toList();
     }
@@ -139,7 +147,8 @@ public class VaultMemberService {
         }
         log.info("Group {} set to {} on vault {} by {}", groupId, level, vaultId, principal.userId());
         var name = groupMembership.namesOf(List.of(groupId)).getOrDefault(groupId, "");
-        return new VaultGroupMemberResponse(groupId, name, level, level == AccessLevel.NO_ACCESS ? null : expiresAt);
+        // The list (reloaded by the frontend) shows the full state, a temporary upgrade's fallback included.
+        return new VaultGroupMemberResponse(groupId, name, level, level == AccessLevel.NO_ACCESS ? null : expiresAt, null);
     }
 
     /** Removes a group from the vault — its members lose what they had through it, immediately. */
@@ -159,7 +168,7 @@ public class VaultMemberService {
         if (user.getRole() == Role.AUDITOR && level != AccessLevel.NO_ACCESS) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Auditors never get access to secrets");
         }
-        // A manager whose access will end counts as leaving: the vault must keep a manager without a time limit.
+        // A manager whose MANAGE will end counts as leaving: the vault must keep a manager without a time limit.
         ensureNotLastManager(vault, user.requireId(), expiresAt == null ? level : AccessLevel.NO_ACCESS);
         accessControl.grant(user.requireId(), vault, level, expiresAt);
         if (level == AccessLevel.NO_ACCESS) {
@@ -167,7 +176,7 @@ public class VaultMemberService {
         }
         log.info("User {} set to {} on vault {} by {}", user.requireId(), level, vault.id(), principal.userId());
         return new VaultMemberResponse(
-                user.requireId(), user.getEmail(), level, level == AccessLevel.NO_ACCESS ? null : expiresAt);
+                user.requireId(), user.getEmail(), level, level == AccessLevel.NO_ACCESS ? null : expiresAt, null);
     }
 
     /**

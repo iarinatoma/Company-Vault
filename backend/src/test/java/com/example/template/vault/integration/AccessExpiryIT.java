@@ -61,6 +61,16 @@ class AccessExpiryIT extends AbstractIntegrationTest {
         accessGrantRepository.save(grant);
     }
 
+    /** The member list row of one e-mail. */
+    private static tools.jackson.databind.JsonNode rowOf(tools.jackson.databind.JsonNode members, String email) {
+        for (int i = 0; i < members.size(); i++) {
+            if (email.equals(members.get(i).get("email").asString())) {
+                return members.get(i);
+            }
+        }
+        throw new AssertionError("no member " + email);
+    }
+
     @Test
     @DisplayName("a contractor added for 7 days sees the vault, and loses it as soon as the time is up")
     void temporaryMember_losesAccessWhenExpired() {
@@ -78,6 +88,28 @@ class AccessExpiryIT extends AbstractIntegrationTest {
         assertThat(vaultApi.get(tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL), VAULT).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(bodyOf(vaultApi.members(manager, VAULT)).size()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a reader raised to WRITE for 7 days is a reader again afterwards, not shut out")
+    void temporaryUpgrade_fallsBackToRead() {
+        String manager = tokenFor(TestUsers.MEMBERS_MANAGER_EMAIL);
+        vaultApi.addMember(manager, VAULT, TestUsers.MEMBERS_COLLEAGUE_EMAIL, "READ");
+
+        vaultApi.updateMember(manager, VAULT, TestUsers.MEMBERS_COLLEAGUE_ID.toString(), "WRITE", inSevenDays());
+
+        var row = rowOf(bodyOf(vaultApi.members(manager, VAULT)), TestUsers.MEMBERS_COLLEAGUE_EMAIL);
+        assertThat(row.get("accessLevel").asString()).isEqualTo("WRITE");
+        assertThat(row.get("thenLevel").asString()).isEqualTo("READ");
+
+        letExpire(TestUsers.MEMBERS_COLLEAGUE_ID, ResourceType.VAULT, TestUsers.MEMBERS_VAULT_ID);
+
+        assertThat(bodyOf(vaultApi.get(tokenFor(TestUsers.MEMBERS_COLLEAGUE_EMAIL), VAULT)).get("accessLevel").asString())
+                .isEqualTo("READ");
+        accessGrantExpiry.removeExpiredGrants();
+        var after = rowOf(bodyOf(vaultApi.members(manager, VAULT)), TestUsers.MEMBERS_COLLEAGUE_EMAIL);
+        assertThat(after.get("accessLevel").asString()).isEqualTo("READ");
+        assertThat(after.get("expiresAt").isNull()).isTrue();
     }
 
     @Test
