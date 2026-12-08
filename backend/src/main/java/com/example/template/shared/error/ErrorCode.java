@@ -34,7 +34,9 @@ public enum ErrorCode {
     SHARE_LINK_NOT_FOUND(HttpStatus.NOT_FOUND, "Share link not found"),
     SHARE_LINK_INVALID(HttpStatus.NOT_FOUND, "This link is invalid, expired or already used"),
     RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
-    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred"),
+    PROJECT_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "Project creation request not found"),
+    PROJECT_REQUEST_ALREADY_PENDING(HttpStatus.CONFLICT, "You already have an open request for this project name");
 
     private final HttpStatus status;
     private final String defaultMessage;
