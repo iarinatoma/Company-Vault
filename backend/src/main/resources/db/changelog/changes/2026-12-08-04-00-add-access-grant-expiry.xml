@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Time-limited access (spec 4.4, e.g. a contractor for 7 days): a grant may end at a given
+         moment. NULL means it never ends. Expired grants are ignored by the access check at once
+         and deleted by a scheduled job. -->
+    <changeSet id="2026-12-08-04-00-add-access-grant-expiry" author="iarina-toma">
+        <addColumn tableName="access_grants">
+            <column name="expires_at" type="timestamptz"/>
+        </addColumn>
+        <addColumn tableName="group_access_grants">
+            <column name="expires_at" type="timestamptz"/>
+        </addColumn>
+        <createIndex tableName="access_grants" indexName="ix_access_grants_expires_at">
+            <column name="expires_at"/>
+        </createIndex>
+        <createIndex tableName="group_access_grants" indexName="ix_group_access_grants_expires_at">
+            <column name="expires_at"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

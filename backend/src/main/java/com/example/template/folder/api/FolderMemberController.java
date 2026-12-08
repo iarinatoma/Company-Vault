@@ -114,7 +114,8 @@ public class FolderMemberController {
             @PathVariable UUID folderId,
             @PathVariable UUID groupId,
             @Valid @RequestBody UpdateVaultMemberRequest request) {
-        return folderMemberService.setGroupLevel(principal, vaultId, folderId, groupId, request.accessLevel());
+        return folderMemberService.setGroupLevel(
+                principal, vaultId, folderId, groupId, request.accessLevel(), request.expiresAt());
     }
 
     @Operation(

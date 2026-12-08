@@ -19,12 +19,28 @@ export class FolderAccessClient {
     return this.http.get<VaultMember[]>(this.url(vaultId, folderId));
   }
 
-  addUser(vaultId: string, folderId: string, email: string, accessLevel: AccessLevel): Observable<VaultMember> {
-    return this.http.post<VaultMember>(this.url(vaultId, folderId), { email, accessLevel });
+  /** `expiresAt` (ISO instant) limits the access in time; null means it does not end. */
+  addUser(
+    vaultId: string,
+    folderId: string,
+    email: string,
+    accessLevel: AccessLevel,
+    expiresAt: string | null = null,
+  ): Observable<VaultMember> {
+    return this.http.post<VaultMember>(this.url(vaultId, folderId), { email, accessLevel, expiresAt });
   }
 
-  updateUser(vaultId: string, folderId: string, userId: string, accessLevel: AccessLevel): Observable<VaultMember> {
-    return this.http.put<VaultMember>(`${this.url(vaultId, folderId)}/${encodeURIComponent(userId)}`, { accessLevel });
+  updateUser(
+    vaultId: string,
+    folderId: string,
+    userId: string,
+    accessLevel: AccessLevel,
+    expiresAt: string | null = null,
+  ): Observable<VaultMember> {
+    return this.http.put<VaultMember>(`${this.url(vaultId, folderId)}/${encodeURIComponent(userId)}`, {
+      accessLevel,
+      expiresAt,
+    });
   }
 
   removeUser(vaultId: string, folderId: string, userId: string): Observable<void> {
@@ -39,10 +55,16 @@ export class FolderAccessClient {
     return this.http.get<GroupOption[]>(`${this.url(vaultId, folderId)}/group-options`);
   }
 
-  setGroupLevel(vaultId: string, folderId: string, groupId: string, accessLevel: AccessLevel): Observable<VaultGroupMember> {
+  setGroupLevel(
+    vaultId: string,
+    folderId: string,
+    groupId: string,
+    accessLevel: AccessLevel,
+    expiresAt: string | null = null,
+  ): Observable<VaultGroupMember> {
     return this.http.put<VaultGroupMember>(
       `${this.url(vaultId, folderId)}/groups/${encodeURIComponent(groupId)}`,
-      { accessLevel },
+      { accessLevel, expiresAt },
     );
   }
 

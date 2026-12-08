@@ -63,18 +63,29 @@ describe('VaultsClient', () => {
     expect((await created).type).toBe('PROJECT');
   });
 
+  it('sends a time limit when adding a member', async () => {
+    const until = '2026-12-15T22:59:59.000Z';
+    const added = firstValueFrom(client.addMember('vault-1', 'ana@example.com', 'READ', until));
+    const add = http.expectOne('/api/v1/vaults/vault-1/members');
+
+    expect(add.request.body).toEqual({ email: 'ana@example.com', accessLevel: 'READ', expiresAt: until });
+    add.flush({ userId: 'user-1', email: 'ana@example.com', accessLevel: 'READ', expiresAt: until });
+
+    expect((await added).expiresAt).toBe(until);
+  });
+
   it('adds, changes and removes members of a vault', async () => {
     const added = firstValueFrom(client.addMember('vault-1', 'ana@example.com', 'READ'));
     const add = http.expectOne('/api/v1/vaults/vault-1/members');
     expect(add.request.method).toBe('POST');
-    expect(add.request.body).toEqual({ email: 'ana@example.com', accessLevel: 'READ' });
+    expect(add.request.body).toEqual({ email: 'ana@example.com', accessLevel: 'READ', expiresAt: null });
     add.flush({ userId: 'user-1', email: 'ana@example.com', accessLevel: 'READ' });
     expect((await added).userId).toBe('user-1');
 
     const updated = firstValueFrom(client.updateMember('vault-1', 'user-1', 'WRITE'));
     const update = http.expectOne('/api/v1/vaults/vault-1/members/user-1');
     expect(update.request.method).toBe('PUT');
-    expect(update.request.body).toEqual({ accessLevel: 'WRITE' });
+    expect(update.request.body).toEqual({ accessLevel: 'WRITE', expiresAt: null });
     update.flush({ userId: 'user-1', email: 'ana@example.com', accessLevel: 'WRITE' });
     await updated;
 

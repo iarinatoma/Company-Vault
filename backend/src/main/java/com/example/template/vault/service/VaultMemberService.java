@@ -15,6 +15,7 @@ import com.example.template.vault.dto.AddVaultMemberRequest;
 import com.example.template.vault.dto.UpdateVaultMemberRequest;
 import com.example.template.vault.dto.VaultMemberResponse;
 import com.example.template.vault.repository.VaultRepository;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,7 @@ import com.example.template.access.dto.ResourceGroupMember;
 import com.example.template.group.dto.GroupOption;
 import com.example.template.group.service.GroupMembership;
 import com.example.template.vault.dto.VaultGroupMemberResponse;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Who may use a vault (spec 3 and 4.4): members with MANAGE add, change and remove members;
@@ -64,7 +66,11 @@ public class VaultMemberService {
         Map<UUID, String> emails = emailsOf(members);
         return members.stream()
                 .map(member -> new VaultMemberResponse(
-                        member.userId(), emails.getOrDefault(member.userId(), ""), member.level()))
+                        member.userId(),
+                        emails.getOrDefault(member.userId(), ""),
+                        member.level(),
+                        member.expiresAt(),
+                        member.thenLevel()))
                 .sorted(Comparator.comparing(VaultMemberResponse::email))
                 .toList();
     }
@@ -76,16 +82,16 @@ public class VaultMemberService {
         var user = userRepository
                 .findByEmail(request.email().strip())
                 .orElseThrow(() -> new ApiException(ErrorCode.USER_NOT_FOUND));
-        return setLevel(principal, vault, user, request.accessLevel());
+        return setLevel(principal, vault, user, request.accessLevel(), request.expiresAt());
     }
 
-    /** Changes a member's level; NO_ACCESS removes them. */
+    /** Changes a member's level and time limit; NO_ACCESS removes them. */
     @Transactional
     public VaultMemberResponse update(
             AuthPrincipal principal, UUID vaultId, UUID userId, UpdateVaultMemberRequest request) {
         var vault = requireMemberManagement(principal, vaultId);
         var user = userRepository.findById(userId).orElseThrow(() -> new ApiException(ErrorCode.USER_NOT_FOUND));
-        return setLevel(principal, vault, user, request.accessLevel());
+        return setLevel(principal, vault, user, request.accessLevel(), request.expiresAt());
     }
 
     /** Removes a member from the vault — immediately (spec 4.4: "revoke access immediately"). */
@@ -108,7 +114,11 @@ public class VaultMemberService {
                 grants.stream().map(ResourceGroupMember::groupId).toList());
         return grants.stream()
                 .map(grant -> new VaultGroupMemberResponse(
-                        grant.groupId(), names.getOrDefault(grant.groupId(), ""), grant.level()))
+                        grant.groupId(),
+                        names.getOrDefault(grant.groupId(), ""),
+                        grant.level(),
+                        grant.expiresAt(),
+                        grant.thenLevel()))
                 .sorted(Comparator.comparing(VaultGroupMemberResponse::name))
                 .toList();
     }
@@ -120,10 +130,10 @@ public class VaultMemberService {
         return groupMembership.all();
     }
 
-    /** Gives a group a level on the vault or changes it; NO_ACCESS removes the group. */
+    /** Gives a group a level on the vault (until {@code expiresAt}, null: no end) or changes it; NO_ACCESS removes the group. */
     @Transactional
     public VaultGroupMemberResponse setGroupLevel(
-            AuthPrincipal principal, UUID vaultId, UUID groupId, AccessLevel level) {
+            AuthPrincipal principal, UUID vaultId, UUID groupId, AccessLevel level, @Nullable Instant expiresAt) {
         var vault = requireMemberManagement(principal, vaultId);
         if (!groupMembership.exists(groupId)) {
             throw new ApiException(ErrorCode.GROUP_NOT_FOUND);
@@ -131,13 +141,14 @@ public class VaultMemberService {
         if (level != AccessLevel.NO_ACCESS) {
             requireShareable(vaultId);
         }
-        accessControl.grantToGroup(groupId, vault, level);
+        accessControl.grantToGroup(groupId, vault, level, expiresAt);
         if (level == AccessLevel.NO_ACCESS) {
             accessControl.revokeInsideFromGroup(groupId, vaultId);
         }
         log.info("Group {} set to {} on vault {} by {}", groupId, level, vaultId, principal.userId());
         var name = groupMembership.namesOf(List.of(groupId)).getOrDefault(groupId, "");
-        return new VaultGroupMemberResponse(groupId, name, level);
+        // The list (reloaded by the frontend) shows the full state, a temporary upgrade's fallback included.
+        return new VaultGroupMemberResponse(groupId, name, level, level == AccessLevel.NO_ACCESS ? null : expiresAt, null);
     }
 
     /** Removes a group from the vault — its members lose what they had through it, immediately. */
@@ -149,20 +160,23 @@ public class VaultMemberService {
         log.info("Group {} removed from vault {} by {}", groupId, vaultId, principal.userId());
     }    
 
-    private VaultMemberResponse setLevel(AuthPrincipal principal, ResourceRef vault, User user, AccessLevel level) {
+    private VaultMemberResponse setLevel(
+            AuthPrincipal principal, ResourceRef vault, User user, AccessLevel level, @Nullable Instant expiresAt) {
         if (level != AccessLevel.NO_ACCESS) {
             requireShareable(vault.id());
         }
         if (user.getRole() == Role.AUDITOR && level != AccessLevel.NO_ACCESS) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Auditors never get access to secrets");
         }
-        ensureNotLastManager(vault, user.requireId(), level);
-        accessControl.grant(user.requireId(), vault, level);
+        // A manager whose MANAGE will end counts as leaving: the vault must keep a manager without a time limit.
+        ensureNotLastManager(vault, user.requireId(), expiresAt == null ? level : AccessLevel.NO_ACCESS);
+        accessControl.grant(user.requireId(), vault, level, expiresAt);
         if (level == AccessLevel.NO_ACCESS) {
             accessControl.revokeInside(user.requireId(), vault.id());
         }
         log.info("User {} set to {} on vault {} by {}", user.requireId(), level, vault.id(), principal.userId());
-        return new VaultMemberResponse(user.requireId(), user.getEmail(), level);
+        return new VaultMemberResponse(
+                user.requireId(), user.getEmail(), level, level == AccessLevel.NO_ACCESS ? null : expiresAt, null);
     }
 
     /**

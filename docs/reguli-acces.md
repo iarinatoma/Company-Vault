@@ -132,7 +132,49 @@ Administratorul poate vedea lista la orice secret, în afara vaulturilor persona
 
 ---
 
-## 6. Exemple pe scurt
+## 6. Acces limitat în timp
+
+Oricui (user sau grup, pe vault sau pe folder) i se poate da acces **până la o anumită zi** — de
+exemplu un colaborator extern pentru 7 zile. Câmpul „gültig bis” apare când adaugi pe cineva și se
+poate schimba sau șterge (✕) direct din listă. Termenul ține până la **sfârșitul zilei alese**.
+
+- **Acces nou cu termen**: după termen, accesul se termină.
+- **Ridicare temporară** — un nivel **mai mare** decât cel pe care îl ai deja, cu termen
+  (de exemplu ai `READ` și primești `WRITE` pe 7 zile): după termen **revii la ce aveai înainte**,
+  cu termenul tău de atunci. În listă apare „gültig bis … · danach READ”.
+  > pop: `READ` fără termen + `WRITE` până pe 15 → pe 16 are iar `READ`, fără termen.
+  > Contractor: `READ` până pe 20 + `WRITE` până pe 15 → `WRITE` până pe 15, `READ` până pe 20, apoi nimic.
+- Schimbi doar **data** unei ridicări → nivelul de bază rămâne. **Cobori** înapoi la nivelul de bază
+  → ridicarea se termină acum. **Scoți** termenul → nivelul curent devine permanent.
+- **Imediat**: un acces expirat nu mai contează din secunda în care a expirat (verificarea compară
+  termenul cu ora curentă la fiecare cerere). Un job, la fiecare 5 minute, curăță baza de date:
+  readuce ridicările expirate la nivelul de bază și șterge accesul terminat; dacă s-a terminat
+  accesul pe un **vault**, dispar și drepturile din folderele lui (regula 6).
+- **Ultimul manager** al unui vault nu poate primi termen — altfel vault-ul ar rămâne fără manager.
+
+---
+
+## 7. Cereri de acces
+
+Cine e deja într-un vault poate **cere mai mult** — pe vault sau pe unul dintre folderele pe care le
+vede — din secțiunea „Ihre Zugriffsanfragen” de pe pagina vault-ului: nivelul (doar mai mare decât
+ce are), opțional un motiv și opțional „până la” (atunci e o ridicare temporară, vezi secțiunea 6).
+
+- **Doar acolo unde ești deja**: cine nu poate intra într-un vault nu îl vede și nu poate cere nimic
+  în el (`403`). Pe un vault în care nu ești te adaugă managerul.
+- **Cine decide**: cei care gestionează accesul acolo (regula 5) — `MANAGE` pe vault sau pe folder —
+  și administratorul. Ei văd sus, pe pagina vault-ului, „Offene Zugriffsanfragen” cu *Genehmigen* /
+  *Ablehnen*.
+- **La aprobare** se dă exact ce s-a cerut (nivel și termen), prin aceeași verificare ca la adăugarea
+  de mână. Un acces mai mare primit între timp nu e micșorat.
+- **Nu se poate cere**: în vaulturi personale sau arhivate; de către auditori; a doua oară pentru
+  aceeași resursă cât timp prima cerere e deschisă.
+- Cel care a cerut vede statusul („wartet”, „genehmigt”, „abgelehnt”) și își poate **retrage** o
+  cerere deschisă.
+
+---
+
+## 8. Exemple pe scurt
 
 | Situație                                                            | Rezultat                                        |
 |----------------------------------------------------------------------|--------------------------------------------------|
@@ -146,10 +188,13 @@ Administratorul poate vedea lista la orice secret, în afara vaulturilor persona
 | scos din vault, dar avea `WRITE` pe folderul A                      | pierde și accesul la A                            |
 | auditor                                                             | niciodată acces la secrete                        |
 | administrator fără drepturi                                         | vede vault-ul în listă, nu vede secretele         |
+| `READ` pe vault + `WRITE` până pe 15                                | până pe 15 editează, de pe 16 iar doar citește    |
+| acces nou pe vault până pe 15                                       | de pe 16 nu mai are acces                         |
+| nu e în vault și vrea acces                                         | nu poate cere; îl adaugă managerul                |
 
 ---
 
-## 7. Ce se vede în interfață
+## 9. Ce se vede în interfață
 
 Butoanele urmează nivelul pe **fiecare** element, nu doar pe vault:
 
@@ -165,12 +210,14 @@ Butoanele urmează nivelul pe **fiecare** element, nu doar pe vault:
 | *+ Folder*                    | `WRITE` pe vault                                                       |
 | *Rename folder*               | `WRITE` pe folder                                                      |
 | *Access*, *Delete folder*     | `MANAGE` pe folder                                                     |
+| *Mehr Zugriff anfragen*       | poți intra în vault și nu ai deja `MANAGE` peste tot                    |
+| *Genehmigen* / *Ablehnen*     | `MANAGE` pe vault sau pe folderul cererii; administratorul              |
 
 Într-un vault arhivat nu apare niciun buton de modificare.
 
 ---
 
-## 8. Detalii tehnice
+## 10. Detalii tehnice
 
 ### Cum se calculează nivelul (`AccessControl.levelOf`)
 
@@ -178,7 +225,8 @@ Butoanele urmează nivelul pe **fiecare** element, nu doar pe vault:
 dacă utilizatorul e AUDITOR            → NO_ACCESS
 resursa = secretul / folderul / vault-ul cerut
 repetă:
-    reguli = dreptul direct al utilizatorului + drepturile grupurilor lui, pe resursa curentă
+    reguli = dreptul direct al utilizatorului + drepturile grupurilor lui, pe resursa curentă,
+             fiecare cu nivelul pe care îl dă ACUM (ridicarea până la termen, apoi baza; expirat = nimic)
     dacă există cel puțin o regulă     → întoarce maximul lor
     resursa = părintele (secret → folderul lui sau vault-ul; folder → vault-ul)
 dacă nu mai există părinte             → NO_ACCESS
@@ -203,7 +251,9 @@ Astfel, cine nu are acces la vault nu poate afla dacă un anumit secret există.
 | accesul pe folder                     | `folder/service/FolderMemberService.java`, `folder/api/FolderMemberController.java` |
 | secrete / foldere după nivel          | `secret/service/SecretService.java`, `folder/service/FolderService.java` |
 | „cine are acces la un secret”         | `AccessControl.whoCanReach`, `secret/service/SecretAccessService.java`, `secret/api/SecretAccessController.java` |
-| interfață                             | `frontend/.../secrets/ui/secrets-panel/`, `frontend/.../secrets/ui/secret-access-dialog/`, `frontend/.../vaults/ui/folder-access-dialog/` |
+| acces limitat în timp, ridicare temporară | `access/model/GrantState.java`, `access/service/AccessGrantExpiry.java` (job-ul), migrările `2026-12-08-04-00-…` și `2026-12-08-13-00-…` |
+| cereri de acces                       | `access/service/AccessRequestService.java`, `access/api/AccessRequestController.java`, migrarea `2026-12-08-12-00-create-access-requests.xml` |
+| interfață                             | `frontend/.../secrets/ui/secrets-panel/`, `frontend/.../secrets/ui/secret-access-dialog/`, `frontend/.../vaults/ui/folder-access-dialog/`, `frontend/.../vaults/ui/access-requests-panel/` |
 
 ### Endpoint-uri
 
@@ -217,7 +267,15 @@ Astfel, cine nu are acces la vault nu poate afla dacă un anumit secret există.
 /api/v1/vaults/{vaultId}/folders/{folderId}/members    (aceleași rute ca la vault)
 
 /api/v1/vaults/{vaultId}/secrets/{secretId}/access     GET  (cine are acces la secret)
+
+/api/v1/access-requests                                POST (cerere nouă)
+/api/v1/access-requests/mine                           GET  (cererile mele)
+/api/v1/access-requests/{id}/withdraw                  POST
+/api/v1/access-requests/vaults/{vaultId}               GET  (cererile deschise pe care le pot decide)
+/api/v1/access-requests/{id}/approve                   POST
+/api/v1/access-requests/{id}/deny                      POST
 ```
+La adăugarea sau schimbarea unui membru / grup se poate trimite și `expiresAt` (opțional).
 
 ### Teste
 
@@ -230,3 +288,9 @@ Astfel, cine nu are acces la vault nu poate afla dacă un anumit secret există.
   - scos din vault: pierzi și accesul pe foldere;
   - „cine are acces la un secret”: nivel și sursă per persoană; un cititor nu are voie să vadă lista, adminul are.
 - `SecretServiceTest`, `FolderServiceTest`, `VaultServiceTest`: verificările pe fiecare operație.
+- `GrantStateTest`: termen, ridicare temporară, revenire, contractorul cu termen și pe bază.
+- `AccessControlExpiryTest`, `AccessExpiryIT`: accesul expirat nu mai contează imediat; job-ul de
+  curățenie; ridicarea temporară revine la `READ`; ultimul manager fără termen.
+- `AccessRequestServiceTest`, `AccessRequestIT`: cerere → aprobare / refuz, cine nu e în vault nu
+  poate cere, vault personal / arhivat, auditor, cerere dublă, retragere, admin, cerere pe folder,
+  cerere cu termen.

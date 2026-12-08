@@ -2,6 +2,7 @@ package com.example.template.access.repository;
 
 import com.example.template.access.model.AccessGrant;
 import com.example.template.shared.security.ResourceType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,6 +21,9 @@ public interface AccessGrantRepository extends JpaRepository<AccessGrant, UUID> 
 
     /** All grants of one user on one kind of resource — the base of "which vaults can I see?". */
     List<AccessGrant> findAllByUserIdAndResourceType(UUID userId, ResourceType resourceType);
+
+    /** Grants whose time limit has passed — removed by {@code AccessGrantExpiry}. */
+    List<AccessGrant> findAllByExpiresAtBefore(Instant moment);
 
     /** Bulk JPQL on purpose: used when a user is deleted, before the users row goes. */
     @Modifying

@@ -17,8 +17,38 @@
     <ul class="mt-2 divide-y divide-slate-200 rounded-md border border-slate-200">
       @for (member of users(); track member.userId) {
         <li class="flex items-center justify-between gap-3 px-3 py-2">
-          <span class="truncate text-sm text-slate-900">{{ member.email }}</span>
+          <div class="min-w-0">
+            <p class="truncate text-sm text-slate-900">{{ member.email }}</p>
+            @if (member.expiresAt) {
+              <p class="text-xs text-amber-700">
+                <ng-container i18n="@@folderAccess.until">until</ng-container> {{ member.expiresAt | date: 'mediumDate' }}
+                @if (member.thenLevel) {
+                  · <ng-container i18n="@@folderAccess.thenLevel">then</ng-container> {{ member.thenLevel }}
+                }
+              </p>
+            }
+          </div>
           <div class="flex shrink-0 items-center gap-2">
+            <input
+              type="date"
+              class="rounded-md border border-slate-300 px-2 py-1 text-sm"
+              [min]="today"
+              [value]="toDateInput(member.expiresAt)"
+              [disabled]="saving()"
+              (change)="changeUserUntil(member, $event)"
+              title="Access until (empty: no end)"
+              i18n-title="@@folderAccess.changeUntil"
+            />
+            @if (member.expiresAt) {
+              <button
+                type="button"
+                class="text-sm text-slate-500 hover:text-slate-800 disabled:opacity-60"
+                [disabled]="saving()"
+                (click)="clearUserUntil(member)"
+                title="Remove the time limit"
+                i18n-title="@@folderAccess.clearUntil"
+              >✕</button>
+            }
             <select
               class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
               [value]="member.accessLevel"
@@ -65,6 +95,16 @@
           <option [value]="level">{{ level }}</option>
         }
       </select>
+      <label class="flex items-center gap-1 text-xs text-slate-500">
+        <span i18n="@@folderAccess.userUntilLabel">until (optional)</span>
+        <input
+          type="date"
+          class="rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-900"
+          [min]="today"
+          [value]="newUserUntil()"
+          (input)="newUserUntil.set($any($event.target).value)"
+        />
+      </label>
       <button
         type="submit"
         class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-60"
@@ -77,8 +117,38 @@
     <ul class="mt-2 divide-y divide-slate-200 rounded-md border border-slate-200">
       @for (group of groups(); track group.groupId) {
         <li class="flex items-center justify-between gap-3 px-3 py-2">
-          <span class="truncate text-sm text-slate-900">{{ group.name }}</span>
+          <div class="min-w-0">
+            <p class="truncate text-sm text-slate-900">{{ group.name }}</p>
+            @if (group.expiresAt) {
+              <p class="text-xs text-amber-700">
+                <ng-container i18n="@@folderAccess.groupUntil">until</ng-container> {{ group.expiresAt | date: 'mediumDate' }}
+                @if (group.thenLevel) {
+                  · <ng-container i18n="@@folderAccess.groupThenLevel">then</ng-container> {{ group.thenLevel }}
+                }
+              </p>
+            }
+          </div>
           <div class="flex shrink-0 items-center gap-2">
+            <input
+              type="date"
+              class="rounded-md border border-slate-300 px-2 py-1 text-sm"
+              [min]="today"
+              [value]="toDateInput(group.expiresAt)"
+              [disabled]="saving()"
+              (change)="changeGroupUntil(group, $event)"
+              title="Access until (empty: no end)"
+              i18n-title="@@folderAccess.changeGroupUntil"
+            />
+            @if (group.expiresAt) {
+              <button
+                type="button"
+                class="text-sm text-slate-500 hover:text-slate-800 disabled:opacity-60"
+                [disabled]="saving()"
+                (click)="clearGroupUntil(group)"
+                title="Remove the time limit"
+                i18n-title="@@folderAccess.clearGroupUntil"
+              >✕</button>
+            }
             <select
               class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
               [value]="group.accessLevel"
@@ -128,6 +198,16 @@
             <option [value]="level">{{ level }}</option>
           }
         </select>
+        <label class="flex items-center gap-1 text-xs text-slate-500">
+          <span i18n="@@folderAccess.groupUntilLabel">until (optional)</span>
+          <input
+            type="date"
+            class="rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-900"
+            [min]="today"
+            [value]="newGroupUntil()"
+            (input)="newGroupUntil.set($any($event.target).value)"
+          />
+        </label>
         <button
           type="submit"
           class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-60"

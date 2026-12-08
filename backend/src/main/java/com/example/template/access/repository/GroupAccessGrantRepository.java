@@ -2,6 +2,7 @@ package com.example.template.access.repository;
 
 import com.example.template.access.model.GroupAccessGrant;
 import com.example.template.shared.security.ResourceType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +26,9 @@ public interface GroupAccessGrantRepository extends JpaRepository<GroupAccessGra
 
     /** Every group with a grant on one resource — for the members list. */
     List<GroupAccessGrant> findAllByResourceTypeAndResourceId(ResourceType resourceType, UUID resourceId);
+
+    /** Group grants whose time limit has passed — removed by {@code AccessGrantExpiry}. */
+    List<GroupAccessGrant> findAllByExpiresAtBefore(Instant moment);
 
     /** Used when a group is deleted, before the group row goes. */
     @Modifying

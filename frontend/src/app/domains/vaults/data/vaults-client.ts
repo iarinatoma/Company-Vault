@@ -39,17 +39,30 @@ export class VaultsClient {
     return this.http.get<VaultMember[]>(`${this.url}/${encodeURIComponent(vaultId)}/members`);
   }
 
-  addMember(vaultId: string, email: string, accessLevel: AccessLevel): Observable<VaultMember> {
+  /** `expiresAt` (ISO instant) limits the access in time; null means it does not end. */
+  addMember(
+    vaultId: string,
+    email: string,
+    accessLevel: AccessLevel,
+    expiresAt: string | null = null,
+  ): Observable<VaultMember> {
     return this.http.post<VaultMember>(`${this.url}/${encodeURIComponent(vaultId)}/members`, {
       email,
       accessLevel,
+      expiresAt,
     });
   }
 
-  updateMember(vaultId: string, userId: string, accessLevel: AccessLevel): Observable<VaultMember> {
+  /** Sets level and time limit together: leaving `expiresAt` null removes a time limit. */
+  updateMember(
+    vaultId: string,
+    userId: string,
+    accessLevel: AccessLevel,
+    expiresAt: string | null = null,
+  ): Observable<VaultMember> {
     return this.http.put<VaultMember>(
       `${this.url}/${encodeURIComponent(vaultId)}/members/${encodeURIComponent(userId)}`,
-      { accessLevel },
+      { accessLevel, expiresAt },
     );
   }
 
@@ -68,10 +81,15 @@ export class VaultsClient {
     return this.http.get<GroupOption[]>(`${this.url}/${encodeURIComponent(vaultId)}/members/group-options`);
   }
 
-  setGroupLevel(vaultId: string, groupId: string, accessLevel: AccessLevel): Observable<VaultGroupMember> {
+  setGroupLevel(
+    vaultId: string,
+    groupId: string,
+    accessLevel: AccessLevel,
+    expiresAt: string | null = null,
+  ): Observable<VaultGroupMember> {
     return this.http.put<VaultGroupMember>(
       `${this.url}/${encodeURIComponent(vaultId)}/members/groups/${encodeURIComponent(groupId)}`,
-      { accessLevel },
+      { accessLevel, expiresAt },
     );
   }
 

@@ -59,6 +59,36 @@ public class VaultApiClient {
         return exchange(HttpMethod.POST, "/api/v1/vaults/" + vaultId + "/members", accessToken, body);
     }
 
+    /** Adds a member whose access ends at {@code expiresAt} (ISO-8601, e.g. "2026-12-15T10:00:00Z"). */
+    public ResponseEntity<JsonNode> addMemberUntil(
+            @Nullable String accessToken, String vaultId, String email, String accessLevel, String expiresAt) {
+        var body = new HashMap<String, @Nullable Object>();
+        body.put("email", email);
+        body.put("accessLevel", accessLevel);
+        body.put("expiresAt", expiresAt);
+        return exchange(HttpMethod.POST, "/api/v1/vaults/" + vaultId + "/members", accessToken, body);
+    }
+
+    public ResponseEntity<JsonNode> updateMember(
+            @Nullable String accessToken,
+            String vaultId,
+            String userId,
+            String accessLevel,
+            @Nullable String expiresAt) {
+        var body = new HashMap<String, @Nullable Object>();
+        body.put("accessLevel", accessLevel);
+        body.put("expiresAt", expiresAt);
+        return exchange(HttpMethod.PUT, "/api/v1/vaults/" + vaultId + "/members/" + userId, accessToken, body);
+    }
+
+    public ResponseEntity<JsonNode> setGroupLevelUntil(
+            @Nullable String accessToken, String vaultId, String groupId, String accessLevel, String expiresAt) {
+        var body = new HashMap<String, @Nullable Object>();
+        body.put("accessLevel", accessLevel);
+        body.put("expiresAt", expiresAt);
+        return exchange(HttpMethod.PUT, "/api/v1/vaults/" + vaultId + "/members/groups/" + groupId, accessToken, body);
+    }
+
     public ResponseEntity<JsonNode> removeMember(@Nullable String accessToken, String vaultId, String userId) {
         return exchange(HttpMethod.DELETE, "/api/v1/vaults/" + vaultId + "/members/" + userId, accessToken, null);
     }

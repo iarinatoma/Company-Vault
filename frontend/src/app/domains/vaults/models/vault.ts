@@ -35,6 +35,10 @@ export interface VaultMember {
   readonly userId: string;
   readonly email: string;
   readonly accessLevel: AccessLevel;
+  /** When the access ends (ISO instant); null means it does not end. */
+  readonly expiresAt: string | null;
+  /** For a temporary upgrade: the level they have again when it ends; null otherwise. */
+  readonly thenLevel: AccessLevel | null;
 }
 
 
@@ -43,6 +47,10 @@ export interface VaultGroupMember {
   readonly groupId: string;
   readonly name: string;
   readonly accessLevel: AccessLevel;
+  /** When the group's access ends (ISO instant); null means it does not end. */
+  readonly expiresAt: string | null;
+  /** For a temporary upgrade: the level the group has again when it ends; null otherwise. */
+  readonly thenLevel: AccessLevel | null;
 }
 
 /** A group as the "add group" picker shows it. */

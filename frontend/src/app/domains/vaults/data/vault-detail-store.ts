@@ -61,6 +61,18 @@ export class VaultDetailStore {
   }
 
 
+  /** Reloads members and groups after a change made elsewhere on the page (e.g. an approved access request). */
+  async reloadMembers(): Promise<void> {
+    const vault = this._vault();
+    if (vault === null || !this._canManageMembers()) return;
+    try {
+      this._members.set(await firstValueFrom(this.client.members(vault.id)));
+      await this.loadGroups();
+    } catch (error) {
+      this._saveError.set(describe(error));
+    }
+  }
+
   /** Loads the groups with access and the group picker — only for managers and administrators. */
   async loadGroups(): Promise<void> {
     const vault = this._vault();
@@ -77,20 +89,20 @@ export class VaultDetailStore {
     }
   }
 
-  setGroupLevel(groupId: string, level: AccessLevel): Promise<boolean> {
-    return this.writeGroups((id) => this.client.setGroupLevel(id, groupId, level));
+  setGroupLevel(groupId: string, level: AccessLevel, expiresAt: string | null = null): Promise<boolean> {
+    return this.writeGroups((id) => this.client.setGroupLevel(id, groupId, level, expiresAt));
   }
 
   removeGroup(groupId: string): Promise<boolean> {
     return this.writeGroups((id) => this.client.removeGroup(id, groupId));
   }  
 
-  addMember(email: string, level: AccessLevel): Promise<boolean> {
-    return this.write((id) => this.client.addMember(id, email, level));
+  addMember(email: string, level: AccessLevel, expiresAt: string | null = null): Promise<boolean> {
+    return this.write((id) => this.client.addMember(id, email, level, expiresAt));
   }
 
-  updateMember(userId: string, level: AccessLevel): Promise<boolean> {
-    return this.write((id) => this.client.updateMember(id, userId, level));
+  updateMember(userId: string, level: AccessLevel, expiresAt: string | null = null): Promise<boolean> {
+    return this.write((id) => this.client.updateMember(id, userId, level, expiresAt));
   }
 
   removeMember(userId: string): Promise<boolean> {

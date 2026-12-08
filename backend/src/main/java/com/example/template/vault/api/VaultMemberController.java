@@ -113,7 +113,7 @@ public class VaultMemberController {
             @PathVariable UUID vaultId,
             @PathVariable UUID groupId,
             @Valid @RequestBody UpdateVaultMemberRequest request) {
-        return vaultMemberService.setGroupLevel(principal, vaultId, groupId, request.accessLevel());
+        return vaultMemberService.setGroupLevel(principal, vaultId, groupId, request.accessLevel(), request.expiresAt());
     }
 
     @Operation(summary = "Remove a group from a vault", description = "Takes effect immediately.")
