@@ -3,15 +3,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import { AccessLevel } from '@app/shared/auth/models/access';
+import {
+  ResourceAccessClient,
+  ResourceAccessOverviewResponse,
+  UserAccessEntry,
+} from '@app/shared/auth/data/resource-access-client';
 import { FolderAccessClient } from '@app/vaults/data/folder-access-client';
 import { GroupOption, VaultGroupMember, VaultMember } from '@app/vaults/models/vault';
 import { toDateInput, todayAsDateInput, untilEndOfDay } from '@app/vaults/util/expiry';
 
-/**
- * Who has their own access on one folder (spec 4.4): users and groups whose level here overrides
- * what they inherit from the vault — higher or lower; NO_ACCESS hides the folder from them.
- * Removing an entry lets them fall back to what the vault gives them.
- */
 @Component({
   selector: 'app-folder-access-dialog',
   imports: [DatePipe],
@@ -25,10 +25,12 @@ export class FolderAccessDialog implements OnInit {
   readonly closed = output<void>();
 
   private readonly client = inject(FolderAccessClient);
+  private readonly accessClient = inject(ResourceAccessClient);
 
   protected readonly levels: readonly AccessLevel[] = ['NO_ACCESS', 'READ', 'WRITE', 'MANAGE'];
   protected readonly users = signal<readonly VaultMember[]>([]);
   protected readonly groups = signal<readonly VaultGroupMember[]>([]);
+  protected readonly overview = signal<ResourceAccessOverviewResponse | null>(null);
   private readonly groupOptions = signal<readonly GroupOption[]>([]);
   protected readonly addableGroups = computed(() => {
     const taken = new Set(this.groups().map((group) => group.groupId));
@@ -42,7 +44,6 @@ export class FolderAccessDialog implements OnInit {
   protected readonly newUserLevel = signal<AccessLevel>('READ');
   protected readonly newGroupId = signal('');
   protected readonly newGroupLevel = signal<AccessLevel>('READ');
-  /** Optional last day of access ("YYYY-MM-DD"), spec 4.4: time-limited access. */
   protected readonly newUserUntil = signal('');
   protected readonly newGroupUntil = signal('');
   protected readonly today = todayAsDateInput();
@@ -77,14 +78,12 @@ export class FolderAccessDialog implements OnInit {
     const select = event.target as HTMLSelectElement;
     const level = select.value as AccessLevel;
     if (level === member.accessLevel) return;
-    // Keeps the user's time limit.
     const ok = await this.run(() =>
       this.client.updateUser(this.vaultId(), this.folderId(), member.userId, level, member.expiresAt),
     );
     if (!ok) select.value = member.accessLevel;
   }
 
-  /** A new last day for a user (keeps the level); an empty date removes the time limit. */
   protected async changeUserUntil(member: VaultMember, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const until = untilEndOfDay(input.value);
@@ -122,14 +121,12 @@ export class FolderAccessDialog implements OnInit {
     const select = event.target as HTMLSelectElement;
     const level = select.value as AccessLevel;
     if (level === group.accessLevel) return;
-    // Keeps the group's time limit.
     const ok = await this.run(() =>
       this.client.setGroupLevel(this.vaultId(), this.folderId(), group.groupId, level, group.expiresAt),
     );
     if (!ok) select.value = group.accessLevel;
   }
 
-  /** A new last day for a group (keeps the level); an empty date removes the time limit. */
   protected async changeGroupUntil(group: VaultGroupMember, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const until = untilEndOfDay(input.value);
@@ -149,7 +146,10 @@ export class FolderAccessDialog implements OnInit {
     return this.run(() => this.client.removeGroup(this.vaultId(), this.folderId(), group.groupId));
   }
 
-  /** Runs one change, then reloads users and groups from the server (the source of truth). */
+  protected blockInheritedUser(user: UserAccessEntry): Promise<boolean> {
+    return this.run(() => this.accessClient.revokeUserAccess('FOLDER', this.folderId(), user.userId, true));
+  }
+
   private async run(action: () => Observable<unknown>): Promise<boolean> {
     this.saving.set(true);
     this.error.set(null);
@@ -166,12 +166,14 @@ export class FolderAccessDialog implements OnInit {
   }
 
   private async reload(): Promise<void> {
-    const [users, groups] = await Promise.all([
+    const [users, groups, overview] = await Promise.all([
       firstValueFrom(this.client.users(this.vaultId(), this.folderId())),
       firstValueFrom(this.client.groups(this.vaultId(), this.folderId())),
+      firstValueFrom(this.accessClient.overview('FOLDER', this.folderId())),
     ]);
     this.users.set(users);
     this.groups.set(groups);
+    this.overview.set(overview);
   }
 }
 
