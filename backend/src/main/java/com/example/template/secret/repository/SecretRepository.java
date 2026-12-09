@@ -2,6 +2,7 @@ package com.example.template.secret.repository;
 
 import com.example.template.secret.model.Secret;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -22,4 +23,6 @@ public interface SecretRepository extends JpaRepository<Secret, UUID> {
     @Modifying
     @Query("update Secret s set s.folderId = null where s.vaultId = :vaultId and s.folderId = :folderId")
     void clearFolderId(@Param("vaultId") UUID vaultId, @Param("folderId") UUID folderId);
+
+    Map<Object, Object> findAllByFolderIdOrderByNameAsc(UUID folderId);
 }
