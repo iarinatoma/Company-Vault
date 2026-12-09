@@ -31,16 +31,15 @@ export class AuditClient {
   private readonly baseUrl = `${inject(APP_CONFIG).baseUrl}/api/v1/audit-events`;
 
   list(page: number, size: number, filters: AuditFilters): Observable<AuditEventPage> {
-    let params = new HttpParams()
-      .set('page', page)
-      .set('size', size)
-      .set('sort', 'createdAt,desc');
-    params = this.withFilters(params, filters);
+    const params = this.withFilters(
+      new HttpParams().set('page', page).set('size', size).set('sort', 'createdAt,desc'),
+      filters,
+    );
     return this.http.get<AuditEventPage>(this.baseUrl, { params });
   }
 
   exportCsv(filters: AuditFilters): Observable<Blob> {
-    let params = this.withFilters(new HttpParams(), filters);
+    const params = this.withFilters(new HttpParams(), filters);
     return this.http.get(`${this.baseUrl}/export`, {
       params,
       responseType: 'blob',
@@ -53,7 +52,7 @@ export class AuditClient {
     if (filters.projectId) params = params.set('projectId', filters.projectId);
     if (filters.action) params = params.set('action', filters.action);
     if (filters.from) params = params.set('from', new Date(filters.from).toISOString());
-    if (filters.to) params = params.set('to', new Date(`${filters.to}T23:59:59`).toISOString());
+    if (filters.to) params = params.set('to', new Date(`${filters.to}T23:59:59.999`).toISOString());
     return params;
   }
 }

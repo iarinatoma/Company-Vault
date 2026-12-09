@@ -1,20 +1,32 @@
 <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
   <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4">
     <h1 class="text-lg font-semibold text-slate-900">Audit Logs</h1>
-    <button type="button" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
-            (click)="exportCsv()">Export CSV</button>
+    <button
+      type="button"
+      class="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+      [disabled]="exporting()"
+      (click)="exportCsv()"
+    >{{ exporting() ? 'Exporting...' : 'Export CSV' }}</button>
   </div>
 
   <form class="grid gap-3 border-b border-slate-200 bg-slate-50 px-6 py-4 md:grid-cols-5" (ngSubmit)="applyFilters()">
     <label class="text-xs font-medium text-slate-600">
       User
-      <input class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm" [(ngModel)]="actorEmail"
-             name="actorEmail" placeholder="E-mail">
+      <input
+        class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+        [(ngModel)]="actorEmail"
+        name="actorEmail"
+        placeholder="E-mail"
+      />
     </label>
     <label class="text-xs font-medium text-slate-600">
       Project
-      <input class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm" [(ngModel)]="projectId"
-             name="projectId" placeholder="Project ID">
+      <input
+        class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+        [(ngModel)]="projectId"
+        name="projectId"
+        placeholder="Project ID"
+      />
     </label>
     <label class="text-xs font-medium text-slate-600">
       Action
@@ -27,64 +39,88 @@
     </label>
     <label class="text-xs font-medium text-slate-600">
       From
-      <input type="date" class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-             [(ngModel)]="from" name="from">
+      <input
+        type="date"
+        class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+        [(ngModel)]="from"
+        name="from"
+      />
     </label>
     <label class="text-xs font-medium text-slate-600">
       To
-      <input type="date" class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-             [(ngModel)]="to" name="to">
+      <input
+        type="date"
+        class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+        [(ngModel)]="to"
+        name="to"
+      />
     </label>
     <div class="flex gap-2 md:col-span-5">
-      <button type="submit" class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white">Apply</button>
-      <button type="button" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm" (click)="clearFilters()">Clear</button>
+      <button type="submit" class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500">
+        Apply
+      </button>
+      <button type="button" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100" (click)="clearFilters()">
+        Clear
+      </button>
     </div>
   </form>
 
   @if (error(); as message) {
-    <p class="m-6 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{{ message }}</p>
-  } @else if (loading()) {
-    <p class="px-6 py-8 text-sm text-slate-500">Loading audit logs...</p>
-  } @else if (items().length === 0) {
-    <p class="px-6 py-8 text-sm text-slate-500">No audit events found.</p>
+    <p class="m-6 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ message }}</p>
   } @else {
-    <div class="overflow-x-auto">
-      <table class="w-full text-left text-sm">
-        <thead class="bg-slate-50 text-xs uppercase text-slate-500">
-          <tr>
-            <th class="px-6 py-3">Time</th>
-            <th class="px-4 py-3">User</th>
-            <th class="px-4 py-3">Action</th>
-            <th class="px-4 py-3">Target</th>
-            <th class="px-4 py-3">Project</th>
-            <th class="px-4 py-3">IP</th>
-            <th class="px-6 py-3">Details</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-          @for (event of items(); track event.id) {
+    @if (loading()) {
+      <p class="px-6 py-8 text-sm text-slate-500">Loading audit logs...</p>
+    } @else {
+      @if (items().length === 0) {
+        <p class="px-6 py-8 text-sm text-slate-500">No audit events found.</p>
+      } @else {
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              <td class="whitespace-nowrap px-6 py-3">{{ event.at | date:'medium' }}</td>
-              <td class="px-4 py-3">{{ event.actorEmail || event.actorId || 'System' }}</td>
-              <td class="px-4 py-3 font-medium">{{ event.action }}</td>
-              <td class="px-4 py-3">{{ event.targetType }} {{ event.targetId }}</td>
-              <td class="px-4 py-3">{{ event.projectId || '-' }}</td>
-              <td class="px-4 py-3">{{ event.ipAddress || '-' }}</td>
-              <td class="px-6 py-3">{{ event.details || '-' }}</td>
+              <th class="px-6 py-3">Time</th>
+              <th class="px-4 py-3">User</th>
+              <th class="px-4 py-3">Action</th>
+              <th class="px-4 py-3">Target</th>
+              <th class="px-4 py-3">Project</th>
+              <th class="px-4 py-3">IP</th>
+              <th class="px-6 py-3">Details</th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              @for (event of items(); track event.id) {
+                <tr>
+                  <td class="whitespace-nowrap px-6 py-3">{{ event.at | date:'medium' }}</td>
+                  <td class="px-4 py-3">{{ event.actorEmail || event.actorId || 'System' }}</td>
+                  <td class="px-4 py-3 font-medium">{{ event.action }}</td>
+                  <td class="px-4 py-3">{{ event.targetType }} {{ event.targetId }}</td>
+                  <td class="px-4 py-3">{{ event.projectId || '-' }}</td>
+                  <td class="px-4 py-3">{{ event.ipAddress || '-' }}</td>
+                  <td class="px-6 py-3">{{ event.details || '-' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
   }
 
   <div class="flex items-center justify-between border-t border-slate-200 px-6 py-3 text-sm">
     <span>{{ page().totalElements }} events</span>
     <div class="flex gap-2">
-      <button type="button" class="rounded border border-slate-300 px-2 py-1 disabled:opacity-40"
-              [disabled]="!hasPrevious()" (click)="previous()">Previous</button>
-      <button type="button" class="rounded border border-slate-300 px-2 py-1 disabled:opacity-40"
-              [disabled]="!hasNext()" (click)="next()">Next</button>
+      <button
+        type="button"
+        class="rounded border border-slate-300 px-2 py-1 disabled:opacity-40"
+        [disabled]="!hasPrevious()"
+        (click)="previous()"
+      >Previous</button>
+      <button
+        type="button"
+        class="rounded border border-slate-300 px-2 py-1 disabled:opacity-40"
+        [disabled]="!hasNext()"
+        (click)="next()"
+      >Next</button>
     </div>
   </div>
 </section>
