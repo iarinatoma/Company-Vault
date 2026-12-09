@@ -104,6 +104,12 @@ public class VaultService {
         return create(principal, VaultType.PROJECT, request.name(), request.description(), ownerId);
     }
 
+    /** Creates a project vault on behalf of an approved project creation request. */
+    @Transactional
+    public VaultResponse createProjectForOwner(
+            AuthPrincipal admin, UUID ownerId, String name, @Nullable String description) {
+        return create(admin, VaultType.PROJECT, name, description, ownerId);
+    }
     /** Creates the registering user's personal vault and makes them its manager. */
     @Transactional
     public VaultResponse createPersonal(AuthPrincipal owner) {

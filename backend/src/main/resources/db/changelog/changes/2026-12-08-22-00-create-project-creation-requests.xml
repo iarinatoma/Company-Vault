@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="2026-12-08-22-00-create-project-creation-requests" author="project-requests">
+        <createTable tableName="project_creation_requests">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="requester_id" type="uuid">
+                <constraints nullable="false"
+                             foreignKeyName="fk_project_creation_requests_requester"
+                             references="users(id)"
+                             deleteCascade="true"/>
+            </column>
+            <column name="name" type="varchar(100)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="varchar(500)"/>
+            <column name="reason" type="varchar(500)"/>
+            <column name="status" type="varchar(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="decided_by" type="uuid"/>
+            <column name="decided_at" type="timestamptz"/>
+            <column name="created_vault_id" type="uuid">
+                <constraints foreignKeyName="fk_project_creation_requests_vault"
+                             references="vaults(id)"
+                             deleteCascade="false"/>
+            </column>
+        </createTable>
+
+        <createIndex tableName="project_creation_requests" indexName="ix_project_creation_requests_status">
+            <column name="status"/>
+        </createIndex>
+        <createIndex tableName="project_creation_requests" indexName="ix_project_creation_requests_requester">
+            <column name="requester_id"/>
+        </createIndex>
+
+        <sql>
+            CREATE UNIQUE INDEX uq_project_creation_requests_one_pending
+                ON project_creation_requests (requester_id, lower(name))
+                WHERE status = 'PENDING'
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>
