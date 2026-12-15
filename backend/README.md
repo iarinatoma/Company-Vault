@@ -124,6 +124,21 @@ memberships; the users themselves stay. Other features read memberships through
 `GroupMembership` (`groupIdsOf(userId)`, `memberIdsOf(groupId)`), and deleting a group publishes
 `GroupDeletedEvent` so they can clean up what they keep for it.
 
+### Trash (soft delete)
+
+Deleting a secret (`DELETE /api/v1/vaults/{vaultId}/secrets/{secretId}`, MANAGE on the secret)
+moves it to the vault's trash: only `deleted_at` / `deleted_by` are set. `@SQLRestriction` on the
+`Secret` entity hides trashed secrets from every JPA query and lookup, so lists, search, counts,
+reveal and access checks only ever see live secrets. At the same moment the secret's own grants
+are revoked and `SecretTrashedEvent` removes its one-time share links, so restoring it never
+revives a link that was sent out.
+
+The trash is managed by vault managers (MANAGE on the vault) under `/api/v1/vaults/{vaultId}/trash`:
+`GET` lists it (metadata only, with `purgeAt`), `POST /{secretId}/restore` puts a secret back in
+its folder (or the vault root if the folder is gone), `DELETE /{secretId}` deletes it for good.
+These use native queries, because JPA never sees trashed secrets. A nightly job deletes for good
+what has been in the trash longer than `app.trash.retention` (default `30d`).
+
 ### Key rotation
 
 **Master key.** Only the wrapped DEKs and the TOTP secrets are encrypted directly with the master
