@@ -3,6 +3,7 @@ package com.example.template.share.service;
 import com.example.template.access.service.AccessControl;
 import com.example.template.keys.service.EnvelopeEncryption;
 import com.example.template.secret.dto.SecretFields;
+import com.example.template.secret.event.SecretTrashedEvent;
 import com.example.template.secret.model.Secret;
 import com.example.template.secret.repository.SecretRepository;
 import com.example.template.secret.service.SecretFieldsJson;
@@ -32,6 +33,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -153,6 +155,19 @@ public class ShareLinkService {
                 fields,
                 link.getExpiresAt(),
                 Math.max(0, link.getMaxViews() - link.getViewCount()));
+    }
+
+    /**
+     * A secret moved to the trash stops being shared at once: its links are deleted, so restoring
+     * the secret later never revives a link that was sent out before.
+     */
+    @EventListener
+    @Transactional
+    public void onSecretTrashed(SecretTrashedEvent event) {
+        int removed = shareLinkRepository.deleteAllBySecretId(event.secretId());
+        if (removed > 0) {
+            log.info("Removed {} share links of secret {}, which was moved to the trash", removed, event.secretId());
+        }
     }
 
     /** Every hour: deletes links that can never open again. */
