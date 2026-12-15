@@ -12,6 +12,7 @@ import com.example.template.secret.dto.SecretFields;
 import com.example.template.secret.dto.SecretResponse;
 import com.example.template.secret.dto.SecretValueResponse;
 import com.example.template.secret.dto.UpdateSecretRequest;
+import com.example.template.secret.event.SecretTrashedEvent;
 import com.example.template.secret.model.Secret;
 import com.example.template.secret.model.SecretType;
 import com.example.template.secret.repository.SecretRepository;
@@ -25,6 +26,7 @@ import com.example.template.user.model.User;
 import com.example.template.user.repository.UserRepository;
 import com.example.template.vault.model.Vault;
 import com.example.template.vault.repository.VaultRepository;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -37,6 +39,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,6 +62,7 @@ public class SecretService {
     private final AccessControl accessControl;
     private final EnvelopeEncryption envelopeEncryption;
     private final @Nullable AuditEventPublisher auditEvents;
+    private final ApplicationEventPublisher events;
 
     @Autowired
     public SecretService(
@@ -67,8 +71,10 @@ public class SecretService {
             VaultRepository vaultRepository,
             UserRepository userRepository,
             AccessControl accessControl,
-            EnvelopeEncryption envelopeEncryption) {
-        this(secretRepository, folderRepository, vaultRepository, userRepository, accessControl, envelopeEncryption, null);
+            EnvelopeEncryption envelopeEncryption,
+            ApplicationEventPublisher events) {
+        this(secretRepository, folderRepository, vaultRepository, userRepository, accessControl, envelopeEncryption,
+                null, events);
     }
 
     public SecretService(
@@ -78,7 +84,8 @@ public class SecretService {
             UserRepository userRepository,
             AccessControl accessControl,
             EnvelopeEncryption envelopeEncryption,
-            @Nullable AuditEventPublisher auditEvents) {
+            @Nullable AuditEventPublisher auditEvents,
+            ApplicationEventPublisher events) {
         this.secretRepository = secretRepository;
         this.folderRepository = folderRepository;
         this.vaultRepository = vaultRepository;
@@ -86,6 +93,7 @@ public class SecretService {
         this.accessControl = accessControl;
         this.envelopeEncryption = envelopeEncryption;
         this.auditEvents = auditEvents;
+        this.events = events;
     }
 
     /**
@@ -286,7 +294,11 @@ public class SecretService {
         return toResponse(secret, levelOn(principal, secretId), emailsOf(List.of(secret)));
     }
 
-    /** Deleting needs MANAGE on the secret (spec 3: "Manage (share/delete)"). */
+    /**
+     * Moves the secret to the trash (soft delete); needs MANAGE on the secret (spec 3: "Manage
+     * (share/delete)"). It disappears from every list and lookup at once, its own grants and its
+     * share links are removed, and a vault manager can restore it until the retention period ends.
+     */
     @Transactional
     public void delete(AuthPrincipal principal, UUID vaultId, UUID secretId) {
         accessControl.requireEntry(principal, vaultId);
@@ -294,9 +306,13 @@ public class SecretService {
         accessControl.require(principal, secretRef(secretId), AccessLevel.MANAGE);
         requireNotArchived(vaultId);
         accessControl.revokeAll(secretRef(secretId));
-        secretRepository.delete(secret);
-        log.info("Secret {} in vault {} deleted by {}", secretId, vaultId, principal.userId());
-        publish(principal, AuditAction.SECRET_DELETED, secretId, vaultId, "secret deleted");
+        secret.setDeletedAt(Instant.now());
+        secret.setDeletedBy(principal.userId());
+        secret.setUpdatedBy(principal.userId());
+        secretRepository.saveAndFlush(secret);
+        events.publishEvent(new SecretTrashedEvent(secretId, vaultId));
+        log.info("Secret {} in vault {} moved to the trash by {}", secretId, vaultId, principal.userId());
+        publish(principal, AuditAction.SECRET_DELETED, secretId, vaultId, "secret moved to the trash");
     }
 
     /**

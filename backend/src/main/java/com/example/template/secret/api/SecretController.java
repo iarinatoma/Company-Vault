@@ -114,7 +114,10 @@ public class SecretController {
         return secretService.move(principal, vaultId, secretId, request);
     }
 
-    @Operation(summary = "Delete a secret", description = "Needs MANAGE on the vault, which must not be archived.")
+    @Operation(
+            summary = "Move a secret to the trash",
+            description = "Needs MANAGE on the secret; the vault must not be archived. The secret disappears at once "
+                    + "and can be restored from the vault's trash until the retention period (default 30 days) ends.")
     @DeleteMapping(path = "/{secretId}", version = "1")
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.NO_CONTENT)
