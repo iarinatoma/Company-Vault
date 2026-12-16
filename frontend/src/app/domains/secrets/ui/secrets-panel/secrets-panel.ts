@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ConfirmDialog } from '@app/home/ui/confirm-dialog/confirm-dialog';
 import { AccessLevel, hasAccess } from '@app/shared/auth/models/access';
 import { SecureClipboard } from '@app/secrets/data/secure-clipboard';
@@ -15,6 +16,7 @@ import {
 import { MoveSecretDialog } from '@app/secrets/ui/move-secret-dialog/move-secret-dialog';
 import { SecretAccessDialog } from '@app/secrets/ui/secret-access-dialog/secret-access-dialog';
 import { SecretForm } from '@app/secrets/ui/secret-form/secret-form';
+import { SecretHistoryDialog } from '@app/secrets/ui/secret-history-dialog/secret-history-dialog';
 import { SecretValue } from '@app/secrets/ui/secret-value/secret-value';
 import { ShareLinkDialog } from '@app/share/ui/share-link-dialog/share-link-dialog';
 import { FolderAccessDialog } from '@app/vaults/ui/folder-access-dialog/folder-access-dialog';
@@ -25,11 +27,13 @@ import { secretTypeLabel, toSecretType } from '@app/secrets/util/secret-fields';
  * on the vault (READ → show/search, WRITE → create/edit/folders/move, MANAGE → delete/cross-vault move)
  * and an archived vault is read-only. Values and type-specific fields stay masked until "Show";
  * "Copy" decrypts on click and puts the value in the clipboard, which is emptied again shortly after.
+ * "History" lists the earlier versions of a secret; restoring one needs WRITE on it.
  */
 @Component({
   selector: 'app-secrets-panel',
   imports: [
     DatePipe,
+    RouterLink,
     ConfirmDialog,
     SecretForm,
     MoveSecretDialog,
@@ -37,6 +41,7 @@ import { secretTypeLabel, toSecretType } from '@app/secrets/util/secret-fields';
     ShareLinkDialog,
     FolderAccessDialog,
     SecretAccessDialog,
+    SecretHistoryDialog,
   ],
   providers: [SecretsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,6 +57,8 @@ export class SecretsPanel implements OnInit {
 
   protected readonly canWrite = computed(() => hasAccess(this.accessLevel(), 'WRITE') && !this.archived());
   protected readonly canManage = computed(() => hasAccess(this.accessLevel(), 'MANAGE') && !this.archived());
+  /** The trash can be opened by vault managers, also in an archived vault (read-only there). */
+  protected readonly canSeeTrash = computed(() => hasAccess(this.accessLevel(), 'MANAGE'));
 
   /**
    * "New secret": inside a selected folder it needs WRITE on that folder, otherwise (All / Root)
@@ -70,7 +77,7 @@ export class SecretsPanel implements OnInit {
   protected canManageItem(item: Secret | Folder): boolean {
     return hasAccess(item.accessLevel, 'MANAGE') && !this.archived();
   }
-  
+
   protected readonly folderNameById = computed(() => {
     const map = new Map<string, string>();
     for (const folder of this.store.folders()) {
@@ -113,6 +120,8 @@ export class SecretsPanel implements OnInit {
   protected readonly accessFolder = signal<Folder | null>(null);
   /** The secret whose "who has access?" list is open (MANAGE only). */
   protected readonly accessSecret = signal<Secret | null>(null);
+  /** The secret whose version history is open (everyone who sees it; restoring needs WRITE). */
+  protected readonly historySecret = signal<Secret | null>(null);
   protected readonly deleteHeading = $localize`:@@secrets.deleteTitle:Delete secret?`;
   protected readonly deleteLabel = $localize`:@@secrets.confirmDelete:Delete`;
   protected readonly deleteFolderHeading = $localize`:@@folders.deleteTitle:Delete folder?`;
@@ -182,6 +191,12 @@ export class SecretsPanel implements OnInit {
     const target = this.deleting();
     if (target === null) return;
     if (await this.store.remove(target.id)) this.deleting.set(null);
+  }
+
+  /** A version was restored in the history dialog: close it and show the secret as it is now. */
+  protected onVersionRestored(secret: Secret): void {
+    this.historySecret.set(null);
+    void this.store.reloadAfterChange(secret.id);
   }
 
   protected openCreateFolder(): void {
