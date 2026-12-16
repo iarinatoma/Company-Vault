@@ -1,0 +1,111 @@
+<section class="space-y-6">
+  <header>
+    <h1 class="text-2xl font-semibold tracking-tight" i18n="@@overview.title">All vaults and projects</h1>
+    <p class="mt-1 text-sm text-slate-500" i18n="@@overview.subtitle">
+      Metadata of every vault, archived ones included. This page gives you no access to the secrets.
+    </p>
+  </header>
+
+  @if (store.loading()) {
+    <p class="text-sm text-slate-500" i18n="@@overview.loading">Loading…</p>
+  } @else if (store.loadError(); as message) {
+    <p class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ message }}</p>
+  } @else {
+    <div class="grid grid-cols-3 gap-3">
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <p class="text-xs font-medium uppercase tracking-wide text-slate-500" i18n="@@overview.vaults">Vaults</p>
+        <p class="mt-1 text-2xl font-semibold text-slate-900">{{ store.vaultCount() }}</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <p class="text-xs font-medium uppercase tracking-wide text-slate-500" i18n="@@overview.archivedCount">Archived</p>
+        <p class="mt-1 text-2xl font-semibold text-slate-900">{{ store.archivedCount() }}</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <p class="text-xs font-medium uppercase tracking-wide text-slate-500" i18n="@@overview.secrets">Secrets</p>
+        <p class="mt-1 text-2xl font-semibold text-slate-900">{{ store.secretCount() }}</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <label for="overview-search" class="sr-only" i18n="@@overview.search">Search by name or owner</label>
+      <input
+        id="overview-search"
+        type="search"
+        placeholder="Search by name or owner…"
+        i18n-placeholder="@@overview.searchPlaceholder"
+        class="w-64 rounded-md border border-slate-300 px-3 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        [value]="store.search()"
+        (input)="onSearch($event)"
+      />
+      <label for="overview-type" class="sr-only" i18n="@@overview.typeLabel">Type</label>
+      <select
+        id="overview-type"
+        class="rounded-md border border-slate-300 px-3 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        [value]="store.type() ?? ''"
+        (change)="onType($event)"
+      >
+        <option value="" i18n="@@overview.allTypes">All types</option>
+        <option value="GENERAL" i18n="@@overview.type.general">General</option>
+        <option value="PROJECT" i18n="@@overview.type.project">Project</option>
+        <option value="PERSONAL" i18n="@@overview.type.personal">Personal</option>
+      </select>
+      <label class="flex items-center gap-2 text-sm text-slate-700">
+        <input type="checkbox" class="rounded border-slate-300" [checked]="store.showArchived()" (change)="onShowArchived($event)" />
+        <ng-container i18n="@@overview.showArchived">Show archived vaults</ng-container>
+      </label>
+    </div>
+
+    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <tr>
+            <th scope="col" class="px-4 py-2.5" i18n="@@overview.colName">Vault</th>
+            <th scope="col" class="px-4 py-2.5" i18n="@@overview.colOwners">Owners</th>
+            <th scope="col" class="px-4 py-2.5 text-right" i18n="@@overview.colMembers">Members</th>
+            <th scope="col" class="px-4 py-2.5 text-right" i18n="@@overview.colGroups">Groups</th>
+            <th scope="col" class="px-4 py-2.5 text-right" i18n="@@overview.colSecrets">Secrets</th>
+            <th scope="col" class="px-4 py-2.5" i18n="@@overview.colCreated">Created</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200">
+          @for (vault of store.visible(); track vault.id) {
+            <tr [class.bg-slate-50]="vault.archived">
+              <td class="px-4 py-3 align-top">
+                <div class="flex flex-wrap items-center gap-2">
+                  <a [routerLink]="['/vaults', vault.id]" class="font-medium text-slate-900 hover:text-indigo-600">{{ vault.name }}</a>
+                  <span class="rounded bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">{{ typeLabel(vault.type) }}</span>
+                  @if (vault.archived) {
+                    <span class="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700" i18n="@@overview.archived">Archived</span>
+                  }
+                </div>
+                @if (vault.description) {
+                  <p class="mt-0.5 text-xs text-slate-500">{{ vault.description }}</p>
+                }
+              </td>
+              <td class="px-4 py-3 align-top text-slate-700">
+                @for (email of vault.ownerEmails; track email) {
+                  <p>{{ email }}</p>
+                } @empty {
+                  <p class="text-amber-700" i18n="@@overview.noOwner">No owner</p>
+                }
+              </td>
+              <td class="px-4 py-3 text-right align-top tabular-nums">{{ vault.memberCount }}</td>
+              <td class="px-4 py-3 text-right align-top tabular-nums">{{ vault.groupCount }}</td>
+              <td class="px-4 py-3 text-right align-top tabular-nums">{{ vault.secretCount }}</td>
+              <td class="px-4 py-3 align-top text-xs text-slate-500">
+                {{ vault.createdAt | date: 'mediumDate' }}
+                @if (vault.createdByEmail) {
+                  <br /><ng-container i18n="@@overview.by">by</ng-container> {{ vault.createdByEmail }}
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="px-4 py-6 text-center text-sm text-slate-500" i18n="@@overview.empty">No vaults match the filters.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
