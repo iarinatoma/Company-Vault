@@ -1,0 +1,138 @@
+# Fixtures for VaultOverviewControllerIT only — datasets are per test class, never shared.
+# All password hashes are bcrypt-12 of TestUsers.PASSWORD ("Password123!").
+# The project vault: owner MANAGE and reader READ directly, plus the group (reader, colleague,
+# auditor) with READ. The archived vault: owner MANAGE only. Secrets are created in the tests.
+# Child tables are listed so the CLEAN_INSERT seeding deletes them first.
+users:
+  - id: "77777777-0000-0000-0000-000000000001"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    email: "overview-admin@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "ADMINISTRATOR"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+  - id: "77777777-0000-0000-0000-000000000002"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    email: "overview-owner@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "PROJECT_OWNER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+  - id: "77777777-0000-0000-0000-000000000003"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    email: "overview-reader@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "MEMBER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+  - id: "77777777-0000-0000-0000-000000000004"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    email: "overview-colleague@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "MEMBER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+  - id: "77777777-0000-0000-0000-000000000005"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    email: "overview-auditor@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "AUDITOR"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+vaults:
+  - id: "78787878-0000-0000-0000-000000000001"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    name: "Overview Project"
+    type: "PROJECT"
+    archived: false
+    created_by: "77777777-0000-0000-0000-000000000001"
+  - id: "78787878-0000-0000-0000-000000000002"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    name: "Overview Archive"
+    type: "GENERAL"
+    archived: true
+    created_by: "77777777-0000-0000-0000-000000000001"
+access_grants:
+  - id: "79797979-0000-0000-0000-000000000001"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    user_id: "77777777-0000-0000-0000-000000000002"
+    resource_type: "VAULT"
+    resource_id: "78787878-0000-0000-0000-000000000001"
+    access_level: "MANAGE"
+  - id: "79797979-0000-0000-0000-000000000002"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    user_id: "77777777-0000-0000-0000-000000000003"
+    resource_type: "VAULT"
+    resource_id: "78787878-0000-0000-0000-000000000001"
+    access_level: "READ"
+  - id: "79797979-0000-0000-0000-000000000003"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    user_id: "77777777-0000-0000-0000-000000000002"
+    resource_type: "VAULT"
+    resource_id: "78787878-0000-0000-0000-000000000002"
+    access_level: "MANAGE"
+user_groups:
+  - id: "7a7a7a7a-0000-0000-0000-000000000001"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    name: "Overview Team"
+    created_by: "77777777-0000-0000-0000-000000000001"
+user_group_members:
+  - id: "7b7b7b7b-0000-0000-0000-000000000001"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    group_id: "7a7a7a7a-0000-0000-0000-000000000001"
+    user_id: "77777777-0000-0000-0000-000000000003"
+  - id: "7b7b7b7b-0000-0000-0000-000000000002"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    group_id: "7a7a7a7a-0000-0000-0000-000000000001"
+    user_id: "77777777-0000-0000-0000-000000000004"
+  - id: "7b7b7b7b-0000-0000-0000-000000000003"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    group_id: "7a7a7a7a-0000-0000-0000-000000000001"
+    user_id: "77777777-0000-0000-0000-000000000005"
+group_access_grants:
+  - id: "7c7c7c7c-0000-0000-0000-000000000001"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    group_id: "7a7a7a7a-0000-0000-0000-000000000001"
+    resource_type: "VAULT"
+    resource_id: "78787878-0000-0000-0000-000000000001"
+    access_level: "READ"
+data_keys: []
+refresh_tokens: []
+recovery_codes: []
+consumed_two_factor_tokens: []
+password_reset_tokens: []
+secrets: []
+secret_versions: []
+folders: []
+share_links: []
+access_requests: []
