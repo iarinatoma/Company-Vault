@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable, InjectionToken, signal } from '@angular/core';
-import { firstValueFrom, Observable } from 'rxjs';
+import { firstValueFrom, Observable, of } from 'rxjs';
 import { Folder, MoveSecretInput, RevealedSecret, Secret, SecretInput } from '@app/secrets/models/secret';
 import { FoldersClient } from './folders-client';
 import { SecretsClient } from './secrets-client';
@@ -188,6 +188,15 @@ export class SecretsStore {
   remove(secretId: string): Promise<boolean> {
     this.hide(secretId);
     return this.write((vaultId) => this.client.delete(vaultId, secretId));
+  }
+
+  /**
+   * After a change made outside this store (restoring an earlier version): the secret is masked
+   * again, since its value may have changed, and the list is reloaded with the filters kept.
+   */
+  reloadAfterChange(secretId: string): Promise<boolean> {
+    this.hide(secretId);
+    return this.write(() => of(null));
   }
 
   createFolder(name: string): Promise<boolean> {
