@@ -139,6 +139,21 @@ its folder (or the vault root if the folder is gone), `DELETE /{secretId}` delet
 These use native queries, because JPA never sees trashed secrets. A nightly job deletes for good
 what has been in the trash longer than `app.trash.retention` (default `30d`).
 
+### Version history
+
+Every edit of a secret that changes its content (name, type, description, tags, expiry, value or
+fields) first saves the previous content in `secret_versions`, numbered 1, 2, 3, ... per secret.
+The value and the fields stay encrypted with the vault's data key exactly as they were; moving a
+secret to another vault re-encrypts its versions along with it. Saving the same content again, or
+only putting the secret into another folder, saves no version.
+
+Under `/api/v1/vaults/{vaultId}/secrets/{secretId}/versions`: `GET` lists the versions newest first
+(metadata only) and `GET /{versionId}/value` opens one, both with READ on the secret;
+`POST /{versionId}/restore` (WRITE, vault not archived) copies a version back and keeps the
+current content as the newest version, so a restore can be undone too. Folder and access of the
+secret stay as they are. A secret in the trash has no reachable history; deleting it for good
+deletes its versions (`ON DELETE CASCADE`).
+
 ### Key rotation
 
 **Master key.** Only the wrapped DEKs and the TOTP secrets are encrypted directly with the master
