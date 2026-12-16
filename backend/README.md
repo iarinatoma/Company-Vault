@@ -124,6 +124,44 @@ memberships; the users themselves stay. Other features read memberships through
 `GroupMembership` (`groupIdsOf(userId)`, `memberIdsOf(groupId)`), and deleting a group publishes
 `GroupDeletedEvent` so they can clean up what they keep for it.
 
+### Trash (soft delete)
+
+Deleting a secret (`DELETE /api/v1/vaults/{vaultId}/secrets/{secretId}`, MANAGE on the secret)
+moves it to the vault's trash: only `deleted_at` / `deleted_by` are set. `@SQLRestriction` on the
+`Secret` entity hides trashed secrets from every JPA query and lookup, so lists, search, counts,
+reveal and access checks only ever see live secrets. At the same moment the secret's own grants
+are revoked and `SecretTrashedEvent` removes its one-time share links, so restoring it never
+revives a link that was sent out.
+
+The trash is managed by vault managers (MANAGE on the vault) under `/api/v1/vaults/{vaultId}/trash`:
+`GET` lists it (metadata only, with `purgeAt`), `POST /{secretId}/restore` puts a secret back in
+its folder (or the vault root if the folder is gone), `DELETE /{secretId}` deletes it for good.
+These use native queries, because JPA never sees trashed secrets. A nightly job deletes for good
+what has been in the trash longer than `app.trash.retention` (default `30d`).
+
+### Version history
+
+Every edit of a secret that changes its content (name, type, description, tags, expiry, value or
+fields) first saves the previous content in `secret_versions`, numbered 1, 2, 3, ... per secret.
+The value and the fields stay encrypted with the vault's data key exactly as they were; moving a
+secret to another vault re-encrypts its versions along with it. Saving the same content again, or
+only putting the secret into another folder, saves no version.
+
+Under `/api/v1/vaults/{vaultId}/secrets/{secretId}/versions`: `GET` lists the versions newest first
+(metadata only) and `GET /{versionId}/value` opens one, both with READ on the secret;
+`POST /{versionId}/restore` (WRITE, vault not archived) copies a version back and keeps the
+current content as the newest version, so a restore can be undone too. Folder and access of the
+secret stay as they are. A secret in the trash has no reachable history; deleting it for good
+deletes its versions (`ON DELETE CASCADE`).
+
+### Vault overview (administrators)
+
+`GET /api/v1/admin/vaults` (ADMINISTRATOR only) lists every vault and project, archived ones
+included, sorted by name: type, description, owners (users with MANAGE), how many users reach it
+(directly or through a group; auditors never count), how many groups are granted on it, how many
+live secrets it has (the trash is not counted) and who created it. Metadata only: nothing is
+decrypted, and the overview gives the administrator no access to any vault (spec 4.7).
+
 ### Key rotation
 
 **Master key.** Only the wrapped DEKs and the TOTP secrets are encrypted directly with the master

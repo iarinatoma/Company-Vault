@@ -19,6 +19,7 @@ import com.example.template.secret.dto.UpdateSecretRequest;
 import com.example.template.secret.model.Secret;
 import com.example.template.secret.model.SecretType;
 import com.example.template.secret.repository.SecretRepository;
+import com.example.template.secret.repository.SecretVersionRepository;
 import com.example.template.shared.security.AuthPrincipal;
 import com.example.template.shared.security.AccessLevel;
 import com.example.template.shared.security.ResourceRef;
@@ -58,6 +59,9 @@ class SecretTypesTest {
 
     @Mock
     private SecretRepository secretRepository;
+
+    @Mock
+    private SecretVersionRepository secretVersionRepository;
 
     @Mock
     private FolderRepository folderRepository;

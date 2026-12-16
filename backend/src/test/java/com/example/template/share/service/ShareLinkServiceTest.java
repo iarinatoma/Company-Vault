@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.example.template.access.service.AccessControl;
 import com.example.template.keys.service.EnvelopeEncryption;
 import com.example.template.secret.dto.SecretFields;
+import com.example.template.secret.event.SecretTrashedEvent;
 import com.example.template.secret.model.Secret;
 import com.example.template.secret.model.SecretType;
 import com.example.template.secret.repository.SecretRepository;
@@ -256,6 +257,16 @@ class ShareLinkServiceTest {
         assertThat(created.toString()).doesNotContain(created.token());
         assertThat(new RedeemShareLinkRequest(created.token()).toString()).doesNotContain(created.token());
         assertThat(shared.toString()).doesNotContain("pa55word");
+    }
+
+    @Test
+    @DisplayName("a secret moved to the trash stops being shared: all its links are deleted")
+    void onSecretTrashed_deletesItsLinks() {
+        UUID secretId = UUID.randomUUID();
+
+        service.onSecretTrashed(new SecretTrashedEvent(secretId, VAULT_ID));
+
+        verify(shareLinkRepository).deleteAllBySecretId(secretId);
     }
 
     @Test

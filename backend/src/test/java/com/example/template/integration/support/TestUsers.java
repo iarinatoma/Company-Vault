@@ -46,6 +46,25 @@ public final class TestUsers {
     /** The vault the user holds MANAGE on. */
     public static final UUID LOGS_VAULT_ID = UUID.fromString("e2e2e2e2-0000-0000-0000-000000000001");
 
+    // datasets/secret-trash.yml
+    public static final String TRASH_MANAGER_EMAIL = "trash-manager@test.local";
+    public static final String TRASH_WRITER_EMAIL = "trash-writer@test.local";
+    /** The manager holds MANAGE on it, the writer WRITE. */
+    public static final UUID TRASH_VAULT_ID = UUID.fromString("72727272-0000-0000-0000-000000000001");
+
+    // datasets/secret-versions.yml
+    public static final String VERSIONS_EDITOR_EMAIL = "versions-editor@test.local";
+    public static final String VERSIONS_READER_EMAIL = "versions-reader@test.local";
+    /** The editor holds MANAGE on it, the reader READ. */
+    public static final UUID VERSIONS_VAULT_ID = UUID.fromString("75757575-0000-0000-0000-000000000001");
+
+    // datasets/vault-overview.yml
+    public static final String OVERVIEW_ADMIN_EMAIL = "overview-admin@test.local";
+    public static final String OVERVIEW_OWNER_EMAIL = "overview-owner@test.local";
+    public static final String OVERVIEW_AUDITOR_EMAIL = "overview-auditor@test.local";
+    /** Owner MANAGE, reader READ, and the group (reader, colleague, auditor) READ. */
+    public static final UUID OVERVIEW_PROJECT_VAULT_ID = UUID.fromString("78787878-0000-0000-0000-000000000001");
+
     // datasets/access-grants.yml
     public static final UUID ACCESS_WRITER_ID = UUID.fromString("cccccccc-0000-0000-0000-000000000001");
     public static final String ACCESS_WRITER_EMAIL = "access-writer@test.local";

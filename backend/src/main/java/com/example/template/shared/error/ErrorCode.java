@@ -21,6 +21,7 @@ public enum ErrorCode {
     FOLDER_NAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "A folder with this name already exists in the vault"),
     LAST_MANAGER(HttpStatus.CONFLICT, "A vault needs at least one member with MANAGE"),
     SECRET_NOT_FOUND(HttpStatus.NOT_FOUND, "Secret not found"),
+    SECRET_VERSION_NOT_FOUND(HttpStatus.NOT_FOUND, "Secret version not found"),
     GROUP_NOT_FOUND(HttpStatus.NOT_FOUND, "Group not found"),
     GROUP_NAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "A group with this name already exists"),
     GROUP_MEMBER_ALREADY_EXISTS(HttpStatus.CONFLICT, "The user is already a member of this group"),
