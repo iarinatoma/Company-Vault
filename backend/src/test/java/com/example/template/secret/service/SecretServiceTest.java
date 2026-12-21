@@ -18,6 +18,7 @@ import com.example.template.secret.dto.MoveSecretRequest;
 import com.example.template.secret.dto.UpdateSecretRequest;
 import com.example.template.secret.model.Secret;
 import com.example.template.secret.repository.SecretRepository;
+import com.example.template.secret.repository.SecretVersionRepository;
 import com.example.template.shared.error.ApiException;
 import com.example.template.shared.error.ErrorCode;
 import com.example.template.shared.security.AccessLevel;
@@ -52,6 +53,9 @@ class SecretServiceTest {
 
     @Mock
     private SecretRepository secretRepository;
+
+    @Mock
+    private SecretVersionRepository secretVersionRepository;
 
     @Mock
     private FolderRepository folderRepository;

@@ -52,6 +52,12 @@ public final class TestUsers {
     /** The manager holds MANAGE on it, the writer WRITE. */
     public static final UUID TRASH_VAULT_ID = UUID.fromString("72727272-0000-0000-0000-000000000001");
 
+    // datasets/secret-versions.yml
+    public static final String VERSIONS_EDITOR_EMAIL = "versions-editor@test.local";
+    public static final String VERSIONS_READER_EMAIL = "versions-reader@test.local";
+    /** The editor holds MANAGE on it, the reader READ. */
+    public static final UUID VERSIONS_VAULT_ID = UUID.fromString("75757575-0000-0000-0000-000000000001");
+
     // datasets/access-grants.yml
     public static final UUID ACCESS_WRITER_ID = UUID.fromString("cccccccc-0000-0000-0000-000000000001");
     public static final String ACCESS_WRITER_EMAIL = "access-writer@test.local";

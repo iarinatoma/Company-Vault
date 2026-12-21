@@ -15,7 +15,9 @@ import com.example.template.secret.dto.UpdateSecretRequest;
 import com.example.template.secret.event.SecretTrashedEvent;
 import com.example.template.secret.model.Secret;
 import com.example.template.secret.model.SecretType;
+import com.example.template.secret.model.SecretVersion;
 import com.example.template.secret.repository.SecretRepository;
+import com.example.template.secret.repository.SecretVersionRepository;
 import com.example.template.shared.error.ApiException;
 import com.example.template.shared.error.ErrorCode;
 import com.example.template.shared.security.AccessLevel;
@@ -48,7 +50,8 @@ import org.springframework.transaction.annotation.Transactional;
  * secret with override): a user first needs to be able to enter the vault ({@link
  * AccessControl#requireEntry}), then the level on the secret itself counts — READ to see and reveal,
  * WRITE to edit, MANAGE to delete — and WRITE on the folder (or the vault root) where a secret goes.
- * Encryption stays per vault: every secret of a vault uses the vault's data key.
+ * Encryption stays per vault: every secret of a vault uses the vault's data key. Every edit that
+ * changes the content first keeps the previous content as a version ({@link SecretVersionService}).
  */
 @Service
 public class SecretService {
@@ -56,6 +59,7 @@ public class SecretService {
     private static final Logger log = LoggerFactory.getLogger(SecretService.class);
 
     private final SecretRepository secretRepository;
+    private final SecretVersionRepository secretVersionRepository;
     private final FolderRepository folderRepository;
     private final VaultRepository vaultRepository;
     private final UserRepository userRepository;
@@ -67,18 +71,20 @@ public class SecretService {
     @Autowired
     public SecretService(
             SecretRepository secretRepository,
+            SecretVersionRepository secretVersionRepository,
             FolderRepository folderRepository,
             VaultRepository vaultRepository,
             UserRepository userRepository,
             AccessControl accessControl,
             EnvelopeEncryption envelopeEncryption,
             ApplicationEventPublisher events) {
-        this(secretRepository, folderRepository, vaultRepository, userRepository, accessControl, envelopeEncryption,
-                null, events);
+        this(secretRepository, secretVersionRepository, folderRepository, vaultRepository, userRepository,
+                accessControl, envelopeEncryption, null, events);
     }
 
     public SecretService(
             SecretRepository secretRepository,
+            SecretVersionRepository secretVersionRepository,
             FolderRepository folderRepository,
             VaultRepository vaultRepository,
             UserRepository userRepository,
@@ -87,6 +93,7 @@ public class SecretService {
             @Nullable AuditEventPublisher auditEvents,
             ApplicationEventPublisher events) {
         this.secretRepository = secretRepository;
+        this.secretVersionRepository = secretVersionRepository;
         this.folderRepository = folderRepository;
         this.vaultRepository = vaultRepository;
         this.userRepository = userRepository;
@@ -184,7 +191,11 @@ public class SecretService {
         return toResponse(secret, levelOn(principal, secret.requireId()), emailsOf(List.of(secret)));
     }
 
-    /** Updates metadata and, if {@code value} is non-blank, re-encrypts the new value. */
+    /**
+     * Updates metadata and, if {@code value} is non-blank, re-encrypts the new value. If the content
+     * changes, the previous content is saved first as the secret's next version; an edit that
+     * changes nothing (or only the folder) saves no version.
+     */
     @Transactional
     public SecretResponse update(
             AuthPrincipal principal, UUID vaultId, UUID secretId, UpdateSecretRequest request) {
@@ -197,6 +208,7 @@ public class SecretService {
         if (!Objects.equals(secret.getFolderId(), request.folderId())) {
             requireAt(principal, vaultId, request.folderId(), AccessLevel.WRITE);
         }
+        var previous = SecretVersion.snapshotOf(secret);
 
         secret.setName(request.name().strip());
         secret.setFolderId(request.folderId());
@@ -204,8 +216,11 @@ public class SecretService {
         secret.setTags(serializeTags(request.tags()));
         secret.setExpiresAt(request.expiresAt());
 
+        // The same value or fields again are no change: they keep their ciphertext and need no version.
         String value = request.value();
-        if (value != null && !value.isBlank()) {
+        if (value != null
+                && !value.isBlank()
+                && !value.equals(envelopeEncryption.decrypt(vault, secret.getEncryptedValue()))) {
             secret.setEncryptedValue(envelopeEncryption.encrypt(vault, value));
         }
         SecretType requestedType = request.type();
@@ -214,9 +229,15 @@ public class SecretService {
         }
         SecretFields fields = request.fields();
         if (fields != null) {
-            secret.setEncryptedFields(encryptFields(vault, secret.getType(), fields));
+            var normalized = normalizeFields(secret.getType(), fields);
+            if (!normalized.equals(decryptFields(vault, secret))) {
+                secret.setEncryptedFields(encryptNormalized(vault, normalized));
+            }
         }
         secret.setUpdatedBy(principal.userId());
+        if (!previous.sameContentAs(secret)) {
+            saveAsNextVersion(previous);
+        }
         secret = secretRepository.saveAndFlush(secret);
 
         log.info("Secret {} in vault {} updated by {}", secretId, vaultId, principal.userId());
@@ -229,7 +250,7 @@ public class SecretService {
      * - Same vault (folder to folder / root): needs WRITE on the secret and on where it goes. Folders share the
      *   vault's DEK, so only folderId changes (no re-encryption).
      * - Different vault: needs MANAGE on the secret (it leaves the vault) and WRITE on where it goes; decrypts with
-     *   the old vault's DEK and re-encrypts with the target vault's DEK.
+     *   the old vault's DEK and re-encrypts with the target vault's DEK — its old versions too.
      */
     @Transactional
     public SecretResponse move(
@@ -276,6 +297,8 @@ public class SecretService {
             secret.setEncryptedFields(envelopeEncryption.encrypt(targetVaultRef, plainFields));
         }
 
+        reEncryptVersions(secretId, sourceVaultRef, targetVaultRef);
+
         secret.setVaultId(destinationVaultId);
         secret.setFolderId(request.targetFolderId());
         secret.setEncryptedValue(reEncryptedValue);
@@ -315,25 +338,52 @@ public class SecretService {
         publish(principal, AuditAction.SECRET_DELETED, secretId, vaultId, "secret moved to the trash");
     }
 
-    /**
-     * Encrypts the type-specific fields with the vault's data key. Username and URL belong to a
-     * LOGIN only; when nothing is left after that, nothing is stored.
-     */
+    /** Encrypts the type-specific fields with the vault's data key; none given, nothing is stored. */
     private @Nullable String encryptFields(ResourceRef vault, SecretType type, @Nullable SecretFields fields) {
         if (fields == null) {
             return null;
         }
+        return encryptNormalized(vault, normalizeFields(type, fields));
+    }
+
+    /** Username and URL belong to a LOGIN only; names of custom fields are stripped. */
+    private static SecretFields normalizeFields(SecretType type, SecretFields fields) {
         boolean login = type == SecretType.LOGIN;
-        var normalized = new SecretFields(
+        return new SecretFields(
                 login ? blankToNull(fields.username()) : null,
                 login ? blankToNull(fields.url()) : null,
                 fields.customFields().stream()
                         .map(field -> new CustomField(field.name().strip(), field.value()))
                         .toList());
-        if (normalized.username() == null && normalized.url() == null && normalized.customFields().isEmpty()) {
+    }
+
+    /** When nothing is left after normalizing, nothing is stored. */
+    private @Nullable String encryptNormalized(ResourceRef vault, SecretFields normalized) {
+        if (normalized.equals(SecretFields.EMPTY)) {
             return null;
         }
         return envelopeEncryption.encrypt(vault, SecretFieldsJson.write(normalized));
+    }
+
+    /** Saves the content a secret had before an edit as its next version. */
+    private void saveAsNextVersion(SecretVersion previous) {
+        previous.setVersionNumber(secretVersionRepository.findLatestVersionNumber(previous.getSecretId()) + 1);
+        secretVersionRepository.save(previous);
+    }
+
+    /** The old versions move along with the secret: re-encrypted with the target vault's data key. */
+    private void reEncryptVersions(UUID secretId, ResourceRef from, ResourceRef to) {
+        for (var version : secretVersionRepository.findAllBySecretIdOrderByVersionNumberDesc(secretId)) {
+            version.setEncryptedValue(reEncrypt(from, to, version.getEncryptedValue()));
+            String encryptedFields = version.getEncryptedFields();
+            if (encryptedFields != null) {
+                version.setEncryptedFields(reEncrypt(from, to, encryptedFields));
+            }
+        }
+    }
+
+    private String reEncrypt(ResourceRef from, ResourceRef to, String ciphertext) {
+        return envelopeEncryption.encrypt(to, envelopeEncryption.decrypt(from, ciphertext));
     }
 
     /** Decrypts the type-specific fields; a secret without any has empty fields. */
@@ -403,7 +453,7 @@ public class SecretService {
         return joined.isEmpty() ? null : joined;
     }
 
-    private static List<String> parseTags(@Nullable String serialized) {
+    static List<String> parseTags(@Nullable String serialized) {
         if (serialized == null || serialized.isBlank()) {
             return List.of();
         }
