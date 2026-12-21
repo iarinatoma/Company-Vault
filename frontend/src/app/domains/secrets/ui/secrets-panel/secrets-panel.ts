@@ -16,6 +16,7 @@ import {
 import { MoveSecretDialog } from '@app/secrets/ui/move-secret-dialog/move-secret-dialog';
 import { SecretAccessDialog } from '@app/secrets/ui/secret-access-dialog/secret-access-dialog';
 import { SecretForm } from '@app/secrets/ui/secret-form/secret-form';
+import { SecretHistoryDialog } from '@app/secrets/ui/secret-history-dialog/secret-history-dialog';
 import { SecretValue } from '@app/secrets/ui/secret-value/secret-value';
 import { ShareLinkDialog } from '@app/share/ui/share-link-dialog/share-link-dialog';
 import { FolderAccessDialog } from '@app/vaults/ui/folder-access-dialog/folder-access-dialog';
@@ -26,6 +27,7 @@ import { secretTypeLabel, toSecretType } from '@app/secrets/util/secret-fields';
  * on the vault (READ → show/search, WRITE → create/edit/folders/move, MANAGE → delete/cross-vault move)
  * and an archived vault is read-only. Values and type-specific fields stay masked until "Show";
  * "Copy" decrypts on click and puts the value in the clipboard, which is emptied again shortly after.
+ * "History" lists the earlier versions of a secret; restoring one needs WRITE on it.
  */
 @Component({
   selector: 'app-secrets-panel',
@@ -39,6 +41,7 @@ import { secretTypeLabel, toSecretType } from '@app/secrets/util/secret-fields';
     ShareLinkDialog,
     FolderAccessDialog,
     SecretAccessDialog,
+    SecretHistoryDialog,
   ],
   providers: [SecretsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -117,6 +120,8 @@ export class SecretsPanel implements OnInit {
   protected readonly accessFolder = signal<Folder | null>(null);
   /** The secret whose "who has access?" list is open (MANAGE only). */
   protected readonly accessSecret = signal<Secret | null>(null);
+  /** The secret whose version history is open (everyone who sees it; restoring needs WRITE). */
+  protected readonly historySecret = signal<Secret | null>(null);
   protected readonly deleteHeading = $localize`:@@secrets.deleteTitle:Delete secret?`;
   protected readonly deleteLabel = $localize`:@@secrets.confirmDelete:Delete`;
   protected readonly deleteFolderHeading = $localize`:@@folders.deleteTitle:Delete folder?`;
@@ -186,6 +191,12 @@ export class SecretsPanel implements OnInit {
     const target = this.deleting();
     if (target === null) return;
     if (await this.store.remove(target.id)) this.deleting.set(null);
+  }
+
+  /** A version was restored in the history dialog: close it and show the secret as it is now. */
+  protected onVersionRestored(secret: Secret): void {
+    this.historySecret.set(null);
+    void this.store.reloadAfterChange(secret.id);
   }
 
   protected openCreateFolder(): void {
