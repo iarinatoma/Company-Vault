@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ConfirmDialog } from '@app/home/ui/confirm-dialog/confirm-dialog';
 import { AccessLevel, hasAccess } from '@app/shared/auth/models/access';
 import { SecureClipboard } from '@app/secrets/data/secure-clipboard';
@@ -30,6 +31,7 @@ import { secretTypeLabel, toSecretType } from '@app/secrets/util/secret-fields';
   selector: 'app-secrets-panel',
   imports: [
     DatePipe,
+    RouterLink,
     ConfirmDialog,
     SecretForm,
     MoveSecretDialog,
@@ -52,6 +54,8 @@ export class SecretsPanel implements OnInit {
 
   protected readonly canWrite = computed(() => hasAccess(this.accessLevel(), 'WRITE') && !this.archived());
   protected readonly canManage = computed(() => hasAccess(this.accessLevel(), 'MANAGE') && !this.archived());
+  /** The trash can be opened by vault managers, also in an archived vault (read-only there). */
+  protected readonly canSeeTrash = computed(() => hasAccess(this.accessLevel(), 'MANAGE'));
 
   /**
    * "New secret": inside a selected folder it needs WRITE on that folder, otherwise (All / Root)
@@ -70,7 +74,7 @@ export class SecretsPanel implements OnInit {
   protected canManageItem(item: Secret | Folder): boolean {
     return hasAccess(item.accessLevel, 'MANAGE') && !this.archived();
   }
-  
+
   protected readonly folderNameById = computed(() => {
     const map = new Map<string, string>();
     for (const folder of this.store.folders()) {
