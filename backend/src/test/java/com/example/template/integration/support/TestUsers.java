@@ -58,6 +58,13 @@ public final class TestUsers {
     /** The editor holds MANAGE on it, the reader READ. */
     public static final UUID VERSIONS_VAULT_ID = UUID.fromString("75757575-0000-0000-0000-000000000001");
 
+    // datasets/vault-overview.yml
+    public static final String OVERVIEW_ADMIN_EMAIL = "overview-admin@test.local";
+    public static final String OVERVIEW_OWNER_EMAIL = "overview-owner@test.local";
+    public static final String OVERVIEW_AUDITOR_EMAIL = "overview-auditor@test.local";
+    /** Owner MANAGE, reader READ, and the group (reader, colleague, auditor) READ. */
+    public static final UUID OVERVIEW_PROJECT_VAULT_ID = UUID.fromString("78787878-0000-0000-0000-000000000001");
+
     // datasets/access-grants.yml
     public static final UUID ACCESS_WRITER_ID = UUID.fromString("cccccccc-0000-0000-0000-000000000001");
     public static final String ACCESS_WRITER_EMAIL = "access-writer@test.local";

@@ -26,6 +26,13 @@ public interface SecretRepository extends JpaRepository<Secret, UUID> {
     void deleteAllByVaultId(@Param("vaultId") UUID vaultId);
     long countByVaultIdAndFolderId(UUID vaultId, UUID folderId);
 
+    /**
+     * Live secrets per vault, for the admin overview. Trashed ones are not counted: the entity's
+     * {@code @SQLRestriction} applies here too. A vault without secrets has no row.
+     */
+    @Query("select s.vaultId as vaultId, count(s) as secretCount from Secret s group by s.vaultId")
+    List<VaultSecretCount> countPerVault();
+
     @Modifying
     @Query("update Secret s set s.folderId = null where s.vaultId = :vaultId and s.folderId = :folderId")
     void clearFolderId(@Param("vaultId") UUID vaultId, @Param("folderId") UUID folderId);
