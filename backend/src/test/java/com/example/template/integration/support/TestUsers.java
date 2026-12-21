@@ -46,6 +46,12 @@ public final class TestUsers {
     /** The vault the user holds MANAGE on. */
     public static final UUID LOGS_VAULT_ID = UUID.fromString("e2e2e2e2-0000-0000-0000-000000000001");
 
+    // datasets/secret-trash.yml
+    public static final String TRASH_MANAGER_EMAIL = "trash-manager@test.local";
+    public static final String TRASH_WRITER_EMAIL = "trash-writer@test.local";
+    /** The manager holds MANAGE on it, the writer WRITE. */
+    public static final UUID TRASH_VAULT_ID = UUID.fromString("72727272-0000-0000-0000-000000000001");
+
     // datasets/access-grants.yml
     public static final UUID ACCESS_WRITER_ID = UUID.fromString("cccccccc-0000-0000-0000-000000000001");
     public static final String ACCESS_WRITER_EMAIL = "access-writer@test.local";

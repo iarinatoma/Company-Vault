@@ -32,4 +32,9 @@ public interface ShareLinkRepository extends JpaRepository<ShareLink, UUID> {
     @Modifying
     @Query("delete from ShareLink l where l.expiresAt <= :now or l.viewCount >= l.maxViews")
     int deleteUnusable(@Param("now") Instant now);
+
+    /** Deletes every link of a secret, e.g. when the secret is moved to the trash. */
+    @Modifying
+    @Query("delete from ShareLink l where l.secretId = :secretId")
+    int deleteAllBySecretId(@Param("secretId") UUID secretId);
 }

@@ -11,10 +11,18 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.SQLRestriction;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A secret of a vault. Deleting it only moves it to the trash ({@code deletedAt} is set):
+ * {@link SQLRestriction} hides trashed secrets from every JPA query and lookup of this entity, so
+ * lists, search, reveal, share links and access checks only ever see live secrets. The trash
+ * itself is read and changed with native queries in {@code SecretRepository}.
+ */
 @Entity
 @Table(name = "secrets")
+@SQLRestriction("deleted_at is null")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -61,4 +69,12 @@ public class Secret extends BaseEntity {
 
     @Column(name = "updated_by")
     private @Nullable UUID updatedBy;
+
+    /** When the secret was moved to the trash; null for a live secret. */
+    @Column(name = "deleted_at")
+    private @Nullable Instant deletedAt;
+
+    /** Who moved it to the trash. */
+    @Column(name = "deleted_by")
+    private @Nullable UUID deletedBy;
 }
