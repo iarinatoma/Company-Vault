@@ -48,6 +48,15 @@
 
         @if (auth.hasRole(['ADMINISTRATOR'])) {
           <a
+            routerLink="/vaults/overview"
+            routerLinkActive="text-indigo-600"
+            class="font-medium text-slate-600 hover:text-slate-900"
+            i18n="@@nav.overview"
+          >Overview</a>
+        }
+
+        @if (auth.hasRole(['ADMINISTRATOR'])) {
+          <a
             routerLink="/admin"
             routerLinkActive="text-indigo-600"
             class="font-medium text-slate-600 hover:text-slate-900"
