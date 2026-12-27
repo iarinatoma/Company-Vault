@@ -97,7 +97,7 @@ automat și toate drepturile lui pe folderele și secretele din acel vault. Altf
 
 Tot așa, drepturile se șterg împreună cu resursa:
 - folder șters → drepturile pe folder dispar;
-- secret șters → drepturile pe secret dispar;
+- secret șters → ajunge în coș și **își păstrează drepturile**, ca restaurarea să aducă exact același acces; drepturile dispar abia la ștergerea definitivă (din coș sau automat, după 30 de zile). Coșul îl gestionează doar cine are MANAGE pe vault;
 - vault șters → toate drepturile pe vault, foldere și secrete dispar;
 - grup șters → toate drepturile grupului dispar.
 

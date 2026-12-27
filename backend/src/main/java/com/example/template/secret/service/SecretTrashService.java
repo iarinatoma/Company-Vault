@@ -31,7 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
  * The trash of a vault: deleted secrets wait here for the retention period
  * ({@code app.trash.retention}, default 30 days). A vault manager (MANAGE on the vault) can list
  * them, restore them or delete them for good; afterwards a daily job deletes them for good.
- * Trashed secrets have lost their own grants, so the trash is managed at vault level.
+ * Trashed secrets keep their own grants, so a restore brings back the same access; the grants are
+ * removed together with the secret. The trash is managed at vault level.
  */
 @Service
 public class SecretTrashService {
@@ -85,6 +86,7 @@ public class SecretTrashService {
         if (secretRepository.deleteFromTrash(secretId, vaultId) == 0) {
             throw new ApiException(ErrorCode.SECRET_NOT_FOUND);
         }
+        accessControl.revokeAll(secretRef(secretId));
         log.info("Secret {} in vault {} deleted for good from the trash by {}", secretId, vaultId, principal.userId());
     }
 
@@ -93,10 +95,15 @@ public class SecretTrashService {
     @Transactional
     public void deleteExpired() {
         Instant cutoff = Instant.now().minus(trashProperties.retention());
+        secretRepository.findIdsTrashedBefore(cutoff).forEach(id -> accessControl.revokeAll(secretRef(id)));
         int removed = secretRepository.deleteTrashedBefore(cutoff);
         if (removed > 0) {
             log.info("Deleted {} secrets for good after their time in the trash", removed);
         }
+    }
+
+    private static ResourceRef secretRef(UUID secretId) {
+        return new ResourceRef(ResourceType.SECRET, secretId);
     }
 
     private void requireManage(AuthPrincipal principal, UUID vaultId) {

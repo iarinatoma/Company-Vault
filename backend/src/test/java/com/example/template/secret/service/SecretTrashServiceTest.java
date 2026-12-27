@@ -203,18 +203,22 @@ class SecretTrashServiceTest {
         service.deleteForGood(MANAGER, VAULT_ID, secretId);
 
         verify(secretRepository).deleteFromTrash(secretId, VAULT_ID);
+        verify(accessControl).revokeAll(new ResourceRef(ResourceType.SECRET, secretId));
     }
 
     @Test
     @DisplayName("the nightly job deletes what has been in the trash longer than the retention period")
     void deleteExpired_usesTheRetentionPeriod() {
-        when(secretRepository.deleteTrashedBefore(any())).thenReturn(3);
+        UUID secretId = UUID.randomUUID();
+        when(secretRepository.findIdsTrashedBefore(any())).thenReturn(List.of(secretId));
+        when(secretRepository.deleteTrashedBefore(any())).thenReturn(1);
         Instant before = Instant.now();
 
         service.deleteExpired();
 
         var cutoff = ArgumentCaptor.forClass(Instant.class);
         verify(secretRepository).deleteTrashedBefore(cutoff.capture());
+        verify(accessControl).revokeAll(new ResourceRef(ResourceType.SECRET, secretId));
         assertThat(cutoff.getValue())
                 .isAfterOrEqualTo(before.minus(RETENTION))
                 .isBeforeOrEqualTo(Instant.now().minus(RETENTION));

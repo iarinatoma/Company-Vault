@@ -68,6 +68,10 @@ public interface SecretRepository extends JpaRepository<Secret, UUID> {
             nativeQuery = true)
     int deleteFromTrash(@Param("id") UUID id, @Param("vaultId") UUID vaultId);
 
+    /** The ids of the secrets the next purge removes, so their grants can be removed with them. */
+    @Query(value = "select id from secrets where deleted_at is not null and deleted_at < :cutoff", nativeQuery = true)
+    List<UUID> findIdsTrashedBefore(@Param("cutoff") Instant cutoff);
+
     /** Deletes for good every secret that has been in the trash since before {@code cutoff}. */
     @Modifying
     @Query(value = "delete from secrets where deleted_at is not null and deleted_at < :cutoff", nativeQuery = true)
