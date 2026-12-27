@@ -23,4 +23,10 @@ describe('VaultOverviewClient', () => {
     get.flush([]);
     expect(await loaded).toEqual([]);
   });
+
+  it('loads the number of personal vaults', async () => {
+    const loaded = firstValueFrom(client.personalVaultCount());
+    http.expectOne('/api/v1/admin/vaults/personal-count').flush({ count: 3 });
+    expect(await loaded).toEqual({ count: 3 });
+  });
 });

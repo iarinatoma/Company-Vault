@@ -6,8 +6,8 @@ import { VaultType } from '@app/vaults/models/vault';
 
 /**
  * Administrators' overview of all vaults and projects (spec 4.7): owners and the number of
- * members, groups and live secrets of every vault, archived ones included. Metadata only — the
- * page gives the administrator no access to any secret.
+ * members, groups and live secrets of every general and project vault, archived ones included.
+ * Personal vaults are only counted. Metadata only — the page gives the administrator no access.
  */
 @Component({
   selector: 'app-admin-vault-overview',
@@ -40,8 +40,6 @@ export class AdminVaultOverview implements OnInit {
     switch (type) {
       case 'PROJECT':
         return $localize`:@@overview.type.project:Project`;
-      case 'PERSONAL':
-        return $localize`:@@overview.type.personal:Personal`;
       default:
         return $localize`:@@overview.type.general:General`;
     }

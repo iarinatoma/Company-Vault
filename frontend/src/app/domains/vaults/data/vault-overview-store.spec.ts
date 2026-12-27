@@ -5,6 +5,7 @@ import { VaultOverview } from '@app/vaults/models/vault-overview';
 import { VaultOverviewStore } from './vault-overview-store';
 
 const URL = '/api/v1/admin/vaults';
+const COUNT_URL = `${URL}/personal-count`;
 
 const WEBSHOP: VaultOverview = {
   id: 'v1',
@@ -44,6 +45,7 @@ describe('VaultOverviewStore', () => {
   async function loadOverview(): Promise<void> {
     const loaded = store.load();
     http.expectOne(URL).flush([ARCHIVE, WEBSHOP]);
+    http.expectOne(COUNT_URL).flush({ count: 4 });
     await loaded;
   }
 
@@ -54,6 +56,7 @@ describe('VaultOverviewStore', () => {
     expect(store.vaultCount()).toBe(2);
     expect(store.archivedCount()).toBe(1);
     expect(store.secretCount()).toBe(7);
+    expect(store.personalCount()).toBe(4);
     expect(store.loading()).toBe(false);
   });
 
@@ -81,10 +84,12 @@ describe('VaultOverviewStore', () => {
 
   it('explains that only administrators see the overview', async () => {
     const loaded = store.load();
+    const count = http.expectOne(COUNT_URL);
     http.expectOne(URL).flush({ code: 'FORBIDDEN' }, { status: 403, statusText: 'Forbidden' });
     await loaded;
 
     expect(store.loadError()).toBe('Only administrators can see this overview.');
     expect(store.items()).toEqual([]);
+    expect(count.cancelled).toBe(true);
   });
 });

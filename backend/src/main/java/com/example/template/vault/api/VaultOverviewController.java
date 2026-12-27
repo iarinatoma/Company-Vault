@@ -1,6 +1,7 @@
 package com.example.template.vault.api;
 
 import com.example.template.shared.security.AuthPrincipal;
+import com.example.template.vault.dto.PersonalVaultCountResponse;
 import com.example.template.vault.dto.VaultOverviewResponse;
 import com.example.template.vault.service.VaultOverviewService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,11 +25,21 @@ public class VaultOverviewController {
 
     @Operation(
             summary = "Overview of all vaults and projects",
-            description = "Administrators only. Every vault, archived ones included, with its owners and the "
-                    + "number of members, groups and live secrets. Metadata only, never secret values.")
+            description = "Administrators only. Every general and project vault, archived ones included, with its "
+                    + "owners and the number of members, groups and live secrets. Personal vaults are not listed. "
+                    + "Metadata only, never secret values.")
     @GetMapping(version = "1")
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     public List<VaultOverviewResponse> overview(@AuthenticationPrincipal AuthPrincipal principal) {
         return vaultOverviewService.overview(principal);
+    }
+
+    @Operation(
+            summary = "Number of personal vaults",
+            description = "Administrators only. Personal vaults are private: only how many there are.")
+    @GetMapping(path = "/personal-count", version = "1")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    public PersonalVaultCountResponse personalVaultCount(@AuthenticationPrincipal AuthPrincipal principal) {
+        return vaultOverviewService.personalVaultCount(principal);
     }
 }

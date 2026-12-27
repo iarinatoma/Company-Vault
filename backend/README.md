@@ -157,11 +157,13 @@ deletes its versions (`ON DELETE CASCADE`).
 
 ### Vault overview (administrators)
 
-`GET /api/v1/admin/vaults` (ADMINISTRATOR only) lists every vault and project, archived ones
-included, sorted by name: type, description, owners (users with MANAGE), how many users reach it
+`GET /api/v1/admin/vaults` (ADMINISTRATOR only) lists every general and project vault, archived
+ones included, sorted by name: type, description, owners (users with MANAGE), how many users reach it
 (directly or through a group; auditors never count), how many groups are granted on it, how many
 live secrets it has (the trash is not counted) and who created it. Metadata only: nothing is
 decrypted, and the overview gives the administrator no access to any vault (spec 4.7).
+Personal vaults are private and not listed; `GET /api/v1/admin/vaults/personal-count` only says
+how many there are.
 
 ### Key rotation
 

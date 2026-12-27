@@ -81,6 +81,19 @@ class VaultOverviewControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("personal vaults are not listed, only counted, and only for administrators")
+    void personalVaults_areOnlyCounted() {
+        String admin = tokenOf(TestUsers.OVERVIEW_ADMIN_EMAIL);
+
+        assertThat(bodyOf(overviewApi.overview(admin)).toString()).doesNotContain("Overview Personal");
+        var count = overviewApi.personalCount(admin);
+        assertThat(count.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(bodyOf(count).get("count").asLong()).isEqualTo(1);
+        assertThat(overviewApi.personalCount(tokenOf(TestUsers.OVERVIEW_OWNER_EMAIL)).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     @DisplayName("the overview opens no vault: the administrator still cannot list its secrets")
     void admin_getsNoAccessToSecrets() {
         twoLiveSecretsAndOneInTheTrash();
