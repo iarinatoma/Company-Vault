@@ -137,7 +137,9 @@ access; they are removed when it is deleted for good.
 The trash is managed by vault managers (MANAGE on the vault) under `/api/v1/vaults/{vaultId}/trash`:
 `GET` lists it (metadata only, with `purgeAt`), `POST /{secretId}/restore` puts a secret back in
 its folder (or the vault root if the folder is gone), `DELETE /{secretId}` deletes it for good.
-These use native queries, because JPA never sees trashed secrets. A nightly job deletes for good
+Only vault managers can restore: someone with MANAGE on just a folder or a
+secret can delete it but not bring it back. Restoring and deleting for good are written to the
+audit log. These use native queries, because JPA never sees trashed secrets. A nightly job deletes for good
 what has been in the trash longer than `app.trash.retention` (default `30d`).
 
 ### Version history
@@ -181,11 +183,13 @@ If step 3 fails because a value opens with neither key, nothing is changed: keep
 and investigate before removing the old one.
 
 **Data key (DEK) of one vault.** `EnvelopeEncryption.rotateKey(vault, ciphertexts)` creates a new
-DEK, re-encrypts the vault's secrets from the old DEK to the new one and stores the new DEK
+DEK, re-encrypts the given ciphertexts from the old DEK to the new one and stores the new DEK
 wrapped with the master key. The caller saves the returned ciphertexts in the same transaction, so
 a failure keeps the old DEK. Rotate a vault's DEK when someone with access to it leaves or a
-compromise is suspected. There is no endpoint yet: the secrets feature calls it, because only it
-knows the vault's ciphertexts.
+compromise is suspected. There is no endpoint and no caller yet. Whoever adds one must pass **every**
+ciphertext of the vault, or what is left out can never be decrypted again: value and fields of the
+live secrets, of the secrets in the trash (hidden from normal JPA queries) and of all their rows in
+`secret_versions`.
 
 ### Password generator
 
