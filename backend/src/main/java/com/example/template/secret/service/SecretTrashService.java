@@ -1,6 +1,8 @@
 package com.example.template.secret.service;
 
 import com.example.template.access.service.AccessControl;
+import com.example.template.audit.model.AuditAction;
+import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.secret.dto.TrashedSecretResponse;
 import com.example.template.secret.model.Secret;
 import com.example.template.secret.repository.SecretRepository;
@@ -44,18 +46,21 @@ public class SecretTrashService {
     private final UserRepository userRepository;
     private final AccessControl accessControl;
     private final TrashProperties trashProperties;
+    private final AuditEventPublisher auditEvents;
 
     public SecretTrashService(
             SecretRepository secretRepository,
             VaultRepository vaultRepository,
             UserRepository userRepository,
             AccessControl accessControl,
-            TrashProperties trashProperties) {
+            TrashProperties trashProperties,
+            AuditEventPublisher auditEvents) {
         this.secretRepository = secretRepository;
         this.vaultRepository = vaultRepository;
         this.userRepository = userRepository;
         this.accessControl = accessControl;
         this.trashProperties = trashProperties;
+        this.auditEvents = auditEvents;
     }
 
     /** The trash of a vault, most recently deleted first — names and dates only, never values. */
@@ -76,6 +81,7 @@ public class SecretTrashService {
             throw new ApiException(ErrorCode.SECRET_NOT_FOUND);
         }
         log.info("Secret {} in vault {} restored from the trash by {}", secretId, vaultId, principal.userId());
+        publish(principal, AuditAction.SECRET_UPDATED, secretId, vaultId, "secret restored from the trash");
     }
 
     /** Deletes a secret of the trash for good, before its retention period ends. */
@@ -88,6 +94,7 @@ public class SecretTrashService {
         }
         accessControl.revokeAll(secretRef(secretId));
         log.info("Secret {} in vault {} deleted for good from the trash by {}", secretId, vaultId, principal.userId());
+        publish(principal, AuditAction.SECRET_DELETED, secretId, vaultId, "secret deleted for good from the trash");
     }
 
     /** Every night: deletes for good what has been in the trash longer than the retention period. */
@@ -100,6 +107,11 @@ public class SecretTrashService {
         if (removed > 0) {
             log.info("Deleted {} secrets for good after their time in the trash", removed);
         }
+    }
+
+    private void publish(AuthPrincipal principal, AuditAction action, UUID secretId, UUID vaultId, String details) {
+        auditEvents.publish(
+                principal.userId(), principal.email(), action, ResourceType.SECRET, secretId, vaultId, details);
     }
 
     private static ResourceRef secretRef(UUID secretId) {

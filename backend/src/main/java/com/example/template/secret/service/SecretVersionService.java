@@ -1,6 +1,8 @@
 package com.example.template.secret.service;
 
 import com.example.template.access.service.AccessControl;
+import com.example.template.audit.model.AuditAction;
+import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.keys.service.EnvelopeEncryption;
 import com.example.template.secret.dto.SecretFields;
 import com.example.template.secret.dto.SecretValueResponse;
@@ -46,6 +48,7 @@ public class SecretVersionService {
     private final UserRepository userRepository;
     private final AccessControl accessControl;
     private final EnvelopeEncryption envelopeEncryption;
+    private final AuditEventPublisher auditEvents;
 
     public SecretVersionService(
             SecretRepository secretRepository,
@@ -53,13 +56,15 @@ public class SecretVersionService {
             VaultRepository vaultRepository,
             UserRepository userRepository,
             AccessControl accessControl,
-            EnvelopeEncryption envelopeEncryption) {
+            EnvelopeEncryption envelopeEncryption,
+            AuditEventPublisher auditEvents) {
         this.secretRepository = secretRepository;
         this.secretVersionRepository = secretVersionRepository;
         this.vaultRepository = vaultRepository;
         this.userRepository = userRepository;
         this.accessControl = accessControl;
         this.envelopeEncryption = envelopeEncryption;
+        this.auditEvents = auditEvents;
     }
 
     /** The earlier versions of a secret, newest first — metadata only, never values. */
@@ -88,6 +93,8 @@ public class SecretVersionService {
         SecretFields fields = encryptedFields == null
                 ? SecretFields.EMPTY
                 : SecretFieldsJson.read(envelopeEncryption.decrypt(vault, encryptedFields));
+        publish(principal, AuditAction.SECRET_VIEWED, secretId, vaultId,
+                "version " + version.getVersionNumber() + " viewed");
         return new SecretValueResponse(value, fields);
     }
 
@@ -117,6 +124,13 @@ public class SecretVersionService {
                 vaultId,
                 version.getVersionNumber(),
                 principal.userId());
+        publish(principal, AuditAction.SECRET_UPDATED, secretId, vaultId,
+                "restored version " + version.getVersionNumber());
+    }
+
+    private void publish(AuthPrincipal principal, AuditAction action, UUID secretId, UUID vaultId, String details) {
+        auditEvents.publish(
+                principal.userId(), principal.email(), action, ResourceType.SECRET, secretId, vaultId, details);
     }
 
     /** The caller must be able to enter the vault and needs {@code level} on the (live) secret. */

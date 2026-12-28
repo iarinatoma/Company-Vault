@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.template.access.service.AccessControl;
+import com.example.template.audit.model.AuditAction;
+import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.secret.model.Secret;
 import com.example.template.secret.model.SecretType;
 import com.example.template.secret.repository.SecretRepository;
@@ -61,12 +63,16 @@ class SecretTrashServiceTest {
     @Mock
     private AccessControl accessControl;
 
+    @Mock
+    private AuditEventPublisher auditEvents;
+
     private SecretTrashService service;
 
     @BeforeEach
     void setUp() {
         service = new SecretTrashService(
-                secretRepository, vaultRepository, userRepository, accessControl, new TrashProperties(RETENTION));
+                secretRepository, vaultRepository, userRepository, accessControl,
+                new TrashProperties(RETENTION), auditEvents);
     }
 
     private static Secret trashed(String name, Instant deletedAt, UUID deletedBy) {
@@ -91,6 +97,11 @@ class SecretTrashServiceTest {
         doThrow(new ApiException(ErrorCode.FORBIDDEN))
                 .when(accessControl)
                 .require(MANAGER, VAULT, AccessLevel.MANAGE);
+    }
+
+    private void verifyAudited(AuditAction action, UUID secretId, String details) {
+        verify(auditEvents)
+                .publish(MANAGER.userId(), MANAGER.email(), action, ResourceType.SECRET, secretId, VAULT_ID, details);
     }
 
     private static ErrorCode codeOf(Throwable exception) {
@@ -143,6 +154,7 @@ class SecretTrashServiceTest {
 
         verify(accessControl).require(MANAGER, VAULT, AccessLevel.MANAGE);
         verify(secretRepository).restoreFromTrash(eq(secretId), eq(VAULT_ID), eq(MANAGER.userId()), any());
+        verifyAudited(AuditAction.SECRET_UPDATED, secretId, "secret restored from the trash");
     }
 
     @Test
@@ -204,6 +216,7 @@ class SecretTrashServiceTest {
 
         verify(secretRepository).deleteFromTrash(secretId, VAULT_ID);
         verify(accessControl).revokeAll(new ResourceRef(ResourceType.SECRET, secretId));
+        verifyAudited(AuditAction.SECRET_DELETED, secretId, "secret deleted for good from the trash");
     }
 
     @Test

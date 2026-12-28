@@ -9,9 +9,12 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.example.template.access.service.AccessControl;
+import com.example.template.audit.model.AuditAction;
+import com.example.template.audit.service.AuditEventPublisher;
 import com.example.template.keys.service.EnvelopeEncryption;
 import com.example.template.secret.dto.SecretFields;
 import com.example.template.secret.dto.SecretVersionResponse;
@@ -73,6 +76,9 @@ class SecretVersionServiceTest {
     @Mock
     private EnvelopeEncryption envelopeEncryption;
 
+    @Mock
+    private AuditEventPublisher auditEvents;
+
     @InjectMocks
     private SecretVersionService service;
 
@@ -129,6 +135,11 @@ class SecretVersionServiceTest {
         doThrow(new ApiException(ErrorCode.FORBIDDEN))
                 .when(accessControl)
                 .require(eq(USER), any(ResourceRef.class), eq(level));
+    }
+
+    private void verifyAudited(AuditAction action, UUID secretId, String details) {
+        verify(auditEvents)
+                .publish(USER.userId(), USER.email(), action, ResourceType.SECRET, secretId, VAULT_ID, details);
     }
 
     private static ErrorCode codeOf(Throwable exception) {
@@ -193,6 +204,7 @@ class SecretVersionServiceTest {
         assertThat(revealed.value()).isEqualTo("old-pass");
         assertThat(revealed.fields().username()).isEqualTo("alice");
         verify(envelopeEncryption).decrypt(VAULT, encrypted("old-pass"));
+        verifyAudited(AuditAction.SECRET_VIEWED, secret.requireId(), "version 1 viewed");
     }
 
     @Test
@@ -230,6 +242,7 @@ class SecretVersionServiceTest {
         assertThat(saved.getValue().getName()).isEqualTo("Mail");
         assertThat(saved.getValue().getEncryptedValue()).isEqualTo(encrypted("new-pass"));
         verify(secretRepository).saveAndFlush(secret);
+        verifyAudited(AuditAction.SECRET_UPDATED, secret.requireId(), "restored version 1");
     }
 
     @Test
@@ -245,6 +258,7 @@ class SecretVersionServiceTest {
         verify(secretVersionRepository, never()).save(any());
         verify(secretRepository, never()).saveAndFlush(any());
         assertThat(secret.getUpdatedBy()).isEqualTo(EDITOR_ID);
+        verifyNoInteractions(auditEvents);
     }
 
     @Test
