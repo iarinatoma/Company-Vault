@@ -1,0 +1,28 @@
+{
+    # Foloseste CA interna pentru localhost (HTTPS automat fara OpenSSL)
+    local_certs
+}
+
+localhost {
+    # Security Headers pentru Frontend (Angular)
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(), microphone=(), camera=()"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
+    }
+
+    # Proxy catre Backend API
+    handle /api/* {
+        reverse_proxy backend:8080
+    }
+
+    # Frontend Angular (SPA routing)
+    handle {
+        root * /srv/frontend
+        try_files {path} /index.html
+        file_server
+    }
+}
