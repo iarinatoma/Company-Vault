@@ -180,6 +180,30 @@ class SecretVersionControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("viewing and restoring a version, restoring from the trash and purging are all audited")
+    void historyAndTrash_areAudited() {
+        String token = editor();
+        String id = secretWithHistory(token);
+        String oldest = versionsOf(token, id).get(1).get("id").asString();
+
+        revealedValue(token, id, oldest);
+        assertThat(versionApi.restore(token, VAULT, id, oldest).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(secretApi.delete(token, VAULT, id).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(trashApi.restore(token, VAULT, id).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(secretApi.delete(token, VAULT, id).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(trashApi.deleteForGood(token, VAULT, id).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        var details = jdbcTemplate.queryForList(
+                "select details from audit_events where target_id = ?", String.class, UUID.fromString(id));
+        assertThat(details)
+                .contains(
+                        "version 1 viewed",
+                        "restored version 1",
+                        "secret restored from the trash",
+                        "secret deleted for good from the trash");
+    }
+
+    @Test
     @DisplayName("deleting a secret for good deletes its history too")
     void deleteForGood_deletesTheHistory() {
         String token = editor();

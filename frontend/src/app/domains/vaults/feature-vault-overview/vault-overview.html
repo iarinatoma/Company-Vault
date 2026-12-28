@@ -2,7 +2,7 @@
   <header>
     <h1 class="text-2xl font-semibold tracking-tight" i18n="@@overview.title">All vaults and projects</h1>
     <p class="mt-1 text-sm text-slate-500" i18n="@@overview.subtitle">
-      Metadata of every vault, archived ones included. This page gives you no access to the secrets.
+      Metadata of every general and project vault, archived ones included. This page gives you no access to the secrets.
     </p>
   </header>
 
@@ -26,6 +26,11 @@
       </div>
     </div>
 
+    <p class="text-sm text-slate-500">
+      <ng-container i18n="@@overview.personalHint">Personal vaults are private and not listed. Number of personal vaults:</ng-container>
+      {{ store.personalCount() }}
+    </p>
+
     <div class="flex flex-wrap items-center gap-3">
       <label for="overview-search" class="sr-only" i18n="@@overview.search">Search by name or owner</label>
       <input
@@ -47,7 +52,6 @@
         <option value="" i18n="@@overview.allTypes">All types</option>
         <option value="GENERAL" i18n="@@overview.type.general">General</option>
         <option value="PROJECT" i18n="@@overview.type.project">Project</option>
-        <option value="PERSONAL" i18n="@@overview.type.personal">Personal</option>
       </select>
       <label class="flex items-center gap-2 text-sm text-slate-700">
         <input type="checkbox" class="rounded border-slate-300" [checked]="store.showArchived()" (change)="onShowArchived($event)" />

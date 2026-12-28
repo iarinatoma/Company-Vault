@@ -15,8 +15,10 @@ import com.example.template.shared.security.ResourceType;
 import com.example.template.shared.security.Role;
 import com.example.template.user.model.User;
 import com.example.template.user.repository.UserRepository;
+import com.example.template.vault.dto.PersonalVaultCountResponse;
 import com.example.template.vault.dto.VaultOverviewResponse;
 import com.example.template.vault.model.Vault;
+import com.example.template.vault.model.VaultType;
 import com.example.template.vault.repository.VaultRepository;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -34,9 +36,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The administrators' overview of all vaults and projects (spec 4.7): every vault, archived ones
- * included, with its owners and how many members, groups and live secrets it has. Metadata only —
- * nothing is decrypted, and the overview gives the administrator no access to any vault.
+ * The administrators' overview of all vaults and projects (spec 4.7): every general and project
+ * vault, archived ones included, with its owners and how many members, groups and live secrets it
+ * has. Personal vaults are private (spec 4.2), so they are only counted, never listed. Metadata
+ * only — nothing is decrypted, and the overview gives the administrator no access to any vault.
  */
 @Service
 public class VaultOverviewService {
@@ -60,13 +63,12 @@ public class VaultOverviewService {
         this.groupMembership = groupMembership;
     }
 
-    /** Every vault, sorted by name; only for administrators. */
+    /** Every general and project vault, sorted by name; only for administrators. */
     @Transactional(readOnly = true)
     public List<VaultOverviewResponse> overview(AuthPrincipal principal) {
-        if (principal.role() != Role.ADMINISTRATOR) {
-            throw new ApiException(ErrorCode.FORBIDDEN);
-        }
+        requireAdministrator(principal);
         var vaults = vaultRepository.findAll().stream()
+                .filter(vault -> vault.getType() != VaultType.PERSONAL)
                 .sorted(Comparator.comparing((Vault vault) -> vault.getName().toLowerCase(Locale.ROOT))
                         .thenComparing(Vault::requireId))
                 .toList();
@@ -91,6 +93,19 @@ public class VaultOverviewService {
         return vaults.stream()
                 .map(vault -> toResponse(vault, access.get(vault.requireId()), secretCounts, users))
                 .toList();
+    }
+
+    /** How many personal vaults exist; only for administrators. */
+    @Transactional(readOnly = true)
+    public PersonalVaultCountResponse personalVaultCount(AuthPrincipal principal) {
+        requireAdministrator(principal);
+        return new PersonalVaultCountResponse(vaultRepository.countByType(VaultType.PERSONAL));
+    }
+
+    private static void requireAdministrator(AuthPrincipal principal) {
+        if (principal.role() != Role.ADMINISTRATOR) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
     }
 
     /** Who reaches a vault: its own members and the members of the groups granted on it. */

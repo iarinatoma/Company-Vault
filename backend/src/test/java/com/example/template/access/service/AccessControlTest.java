@@ -474,5 +474,18 @@ class AccessControlTest {
 
             verify(accessGrantRepository, org.mockito.Mockito.times(2)).delete(any(AccessGrant.class));
         }
+
+        @Test
+        @DisplayName("removing a user from a vault also drops their grants on secrets in the trash")
+        void revokeInside_dropsGrantsOfTrashedSecrets() {
+            var trashed = new Secret();
+            ReflectionTestUtils.setField(trashed, "id", SECRET.id());
+            when(secretRepository.findTrashByVaultId(VAULT.id())).thenReturn(List.of(trashed));
+            ownGrantOn(SECRET, READ);
+
+            accessControl.revokeInside(USER_ID, VAULT.id());
+
+            verify(accessGrantRepository).delete(any(AccessGrant.class));
+        }
     }
 }

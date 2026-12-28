@@ -405,19 +405,19 @@ public class AccessControl {
      */
     @Transactional
     public void revokeInside(UUID userId, UUID vaultId) {
-        insideOf(vaultId).forEach(resource -> revoke(userId, resource));
+        insideWithTrash(vaultId).forEach(resource -> revoke(userId, resource));
     }
 
     /** The same for a group that is removed from the vault. */
     @Transactional
     public void revokeInsideFromGroup(UUID groupId, UUID vaultId) {
-        insideOf(vaultId).forEach(resource -> revokeFromGroup(groupId, resource));
+        insideWithTrash(vaultId).forEach(resource -> revokeFromGroup(groupId, resource));
     }
 
     /** Removes every user and group grant on the folders and secrets of a vault that is being deleted. */
     @Transactional
     public void revokeAllInside(UUID vaultId) {
-        insideOf(vaultId).forEach(this::revokeAll);
+        insideWithTrash(vaultId).forEach(this::revokeAll);
     }
 
     /**
@@ -478,6 +478,17 @@ public class AccessControl {
                 .map(secret -> new ResourceRef(ResourceType.SECRET, secret.requireId()));
         return Stream.concat(folders, secrets).toList();
     }    
+
+    /**
+     * {@link #insideOf} plus the secrets in the trash. Used when grants are removed: a trashed secret
+     * keeps its grants, so removing someone from the vault must reach them too. Not used to decide who
+     * may enter — a trashed secret opens no door.
+     */
+    private List<ResourceRef> insideWithTrash(UUID vaultId) {
+        var trashed = secretRepository.findTrashByVaultId(vaultId).stream()
+                .map(secret -> new ResourceRef(ResourceType.SECRET, secret.requireId()));
+        return Stream.concat(insideOf(vaultId).stream(), trashed).toList();
+    }
 
     private static AccessGrant newGrant(UUID userId, ResourceRef resource) {
         var grant = new AccessGrant();

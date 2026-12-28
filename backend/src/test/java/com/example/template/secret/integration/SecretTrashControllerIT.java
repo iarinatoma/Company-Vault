@@ -154,6 +154,30 @@ class SecretTrashControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("a secret's own restriction survives the trash and goes only with the secret itself")
+    void restore_keepsTheSecretsOwnGrants() {
+        String token = manager();
+        String writer = authApi.accessTokenFor(TestUsers.TRASH_WRITER_EMAIL, TestUsers.PASSWORD);
+        String id = bodyOf(secretApi.create(token, VAULT, "Root", "s3cr3t")).get("id").asString();
+        jdbcTemplate.update(
+                "insert into access_grants (id, created_at, updated_at, version, user_id, resource_type,"
+                        + " resource_id, access_level) select ?, now(), now(), 0, id, 'SECRET', ?, 'NO_ACCESS'"
+                        + " from users where email = ?",
+                UUID.randomUUID(), UUID.fromString(id), TestUsers.TRASH_WRITER_EMAIL);
+        assertThat(secretApi.reveal(writer, VAULT, id).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        assertThat(secretApi.delete(token, VAULT, id).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(trashApi.restore(token, VAULT, id).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(secretApi.reveal(writer, VAULT, id).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        assertThat(secretApi.delete(token, VAULT, id).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(trashApi.deleteForGood(token, VAULT, id).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        Integer grants = jdbcTemplate.queryForObject(
+                "select count(*) from access_grants where resource_id = ?", Integer.class, UUID.fromString(id));
+        assertThat(grants).isZero();
+    }
+
+    @Test
     @DisplayName("the nightly job deletes what stayed in the trash longer than the retention period")
     void deleteExpired_removesOnlyOldTrash() {
         String token = manager();

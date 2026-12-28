@@ -13,4 +13,9 @@ export class VaultOverviewClient {
   overview(): Observable<VaultOverview[]> {
     return this.http.get<VaultOverview[]>(this.url);
   }
+
+  /** Personal vaults are private and not listed; only their number is known. */
+  personalVaultCount(): Observable<{ readonly count: number }> {
+    return this.http.get<{ readonly count: number }>(`${this.url}/personal-count`);
+  }
 }

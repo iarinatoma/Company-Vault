@@ -1,7 +1,7 @@
 # Fixtures for VaultOverviewControllerIT only — datasets are per test class, never shared.
 # All password hashes are bcrypt-12 of TestUsers.PASSWORD ("Password123!").
 # The project vault: owner MANAGE and reader READ directly, plus the group (reader, colleague,
-# auditor) with READ. The archived vault: owner MANAGE only. Secrets are created in the tests.
+# auditor) with READ. The archived vault: owner MANAGE only. One personal vault of the colleague. Secrets are created in the tests.
 # Child tables are listed so the CLEAN_INSERT seeding deletes them first.
 users:
   - id: "77777777-0000-0000-0000-000000000001"
@@ -66,6 +66,14 @@ vaults:
     type: "GENERAL"
     archived: true
     created_by: "77777777-0000-0000-0000-000000000001"
+  - id: "78787878-0000-0000-0000-000000000003"
+    created_at: "2026-12-16 00:00:00"
+    updated_at: "2026-12-16 00:00:00"
+    version: 0
+    name: "Overview Personal"
+    type: "PERSONAL"
+    archived: false
+    created_by: "77777777-0000-0000-0000-000000000004"
 access_grants:
   - id: "79797979-0000-0000-0000-000000000001"
     created_at: "2026-12-16 00:00:00"

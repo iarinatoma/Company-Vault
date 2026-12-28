@@ -80,7 +80,7 @@ class SecretSoftDeleteTest {
     }
 
     @Test
-    @DisplayName("deleting moves the secret to the trash: the row stays, its grants and share links go")
+    @DisplayName("deleting moves the secret to the trash: the row and its grants stay, its share links go")
     void delete_movesTheSecretToTheTrash() {
         var secret = liveSecret();
         UUID secretId = secret.requireId();
@@ -93,7 +93,7 @@ class SecretSoftDeleteTest {
         assertThat(secret.getDeletedBy()).isEqualTo(MANAGER.userId());
         verify(secretRepository).saveAndFlush(secret);
         verify(secretRepository, never()).delete(any(Secret.class));
-        verify(accessControl).revokeAll(new ResourceRef(ResourceType.SECRET, secretId));
+        verify(accessControl, never()).revokeAll(any());
         verify(events).publishEvent(new SecretTrashedEvent(secretId, VAULT_ID));
     }
 

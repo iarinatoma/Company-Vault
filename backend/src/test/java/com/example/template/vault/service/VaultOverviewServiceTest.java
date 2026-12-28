@@ -152,6 +152,30 @@ class VaultOverviewServiceTest {
     }
 
     @Test
+    @DisplayName("personal vaults are private: they are not listed, only counted")
+    void overview_personalVaults_areOnlyCounted() {
+        var personal = vault("Personal of Bob", VaultType.PERSONAL, false, UUID.randomUUID());
+        when(vaultRepository.findAll()).thenReturn(List.of(personal));
+        when(secretRepository.countPerVault()).thenReturn(List.of());
+        when(vaultRepository.countByType(VaultType.PERSONAL)).thenReturn(1L);
+
+        assertThat(service.overview(ADMIN)).isEmpty();
+        assertThat(service.personalVaultCount(ADMIN).count()).isEqualTo(1);
+        verify(accessControl, never()).membersOf(any());
+    }
+
+    @Test
+    @DisplayName("only administrators learn how many personal vaults exist")
+    void personalVaultCount_notAdmin_isForbidden() {
+        var member = new AuthPrincipal(UUID.randomUUID(), "member@example.com", Role.MEMBER);
+
+        assertThatThrownBy(() -> service.personalVaultCount(member))
+                .extracting(exception -> ((ApiException) exception).errorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
+        verify(vaultRepository, never()).countByType(any());
+    }
+
+    @Test
     @DisplayName("a NO_ACCESS grant does not make anyone a member")
     void overview_noAccessGrant_isNoMember() {
         UUID blockedId = UUID.randomUUID();

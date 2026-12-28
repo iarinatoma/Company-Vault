@@ -319,8 +319,9 @@ public class SecretService {
 
     /**
      * Moves the secret to the trash (soft delete); needs MANAGE on the secret (spec 3: "Manage
-     * (share/delete)"). It disappears from every list and lookup at once, its own grants and its
-     * share links are removed, and a vault manager can restore it until the retention period ends.
+     * (share/delete)"). It disappears from every list and lookup at once and its share links are
+     * removed. Its own grants stay, so a restore brings back exactly the same access; they go when
+     * the secret is deleted for good. A vault manager can restore it until the retention period ends.
      */
     @Transactional
     public void delete(AuthPrincipal principal, UUID vaultId, UUID secretId) {
@@ -328,7 +329,6 @@ public class SecretService {
         var secret = find(vaultId, secretId);
         accessControl.require(principal, secretRef(secretId), AccessLevel.MANAGE);
         requireNotArchived(vaultId);
-        accessControl.revokeAll(secretRef(secretId));
         secret.setDeletedAt(Instant.now());
         secret.setDeletedBy(principal.userId());
         secret.setUpdatedBy(principal.userId());

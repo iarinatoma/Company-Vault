@@ -18,10 +18,18 @@ public class VaultOverviewApiClient {
     }
 
     public ResponseEntity<JsonNode> overview(@Nullable String accessToken) {
+        return get("/api/v1/admin/vaults", accessToken);
+    }
+
+    public ResponseEntity<JsonNode> personalCount(@Nullable String accessToken) {
+        return get("/api/v1/admin/vaults/personal-count", accessToken);
+    }
+
+    private ResponseEntity<JsonNode> get(String url, @Nullable String accessToken) {
         var headers = new HttpHeaders();
         if (accessToken != null) {
             headers.setBearerAuth(accessToken);
         }
-        return restTemplate.exchange("/api/v1/admin/vaults", HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class);
+        return restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class);
     }
 }

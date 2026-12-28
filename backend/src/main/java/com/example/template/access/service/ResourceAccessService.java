@@ -9,6 +9,7 @@ import com.example.template.access.dto.ResourceGroupMember;
 import com.example.template.access.dto.ResourceMember;
 import com.example.template.folder.repository.FolderRepository;
 import com.example.template.group.service.GroupMembership;
+import com.example.template.secret.model.Secret;
 import com.example.template.secret.repository.SecretRepository;
 import com.example.template.shared.error.ApiException;
 import com.example.template.shared.error.ErrorCode;
@@ -409,15 +410,22 @@ public class ResourceAccessService {
         });
     }
 
+    /** Live and trashed secrets: a trashed one keeps its grants until it is deleted for good. */
+    private List<Secret> secretsWithTrash(UUID vaultId) {
+        var secrets = new ArrayList<>(secretRepository.findAllByVaultIdOrderByNameAsc(vaultId));
+        secrets.addAll(secretRepository.findTrashByVaultId(vaultId));
+        return secrets;
+    }
+
     private void revokeUserGrantsInFolder(UUID userId, UUID vaultId, UUID folderId) {
-        secretRepository.findAllByVaultIdOrderByNameAsc(vaultId).stream()
+        secretsWithTrash(vaultId).stream()
                 .filter(secret -> folderId.equals(secret.getFolderId()))
                 .forEach(secret ->
                         accessControl.revoke(userId, new ResourceRef(ResourceType.SECRET, secret.requireId())));
     }
 
     private void revokeGroupGrantsInFolder(UUID groupId, UUID vaultId, UUID folderId) {
-        secretRepository.findAllByVaultIdOrderByNameAsc(vaultId).stream()
+        secretsWithTrash(vaultId).stream()
                 .filter(secret -> folderId.equals(secret.getFolderId()))
                 .forEach(secret ->
                         accessControl.revokeFromGroup(groupId, new ResourceRef(ResourceType.SECRET, secret.requireId())));

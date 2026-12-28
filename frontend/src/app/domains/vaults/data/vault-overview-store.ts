@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, forkJoin } from 'rxjs';
 import { VaultType } from '@app/vaults/models/vault';
 import { VaultOverview } from '@app/vaults/models/vault-overview';
 import { VaultOverviewClient } from './vault-overview-client';
@@ -14,6 +14,7 @@ export class VaultOverviewStore {
   private readonly client = inject(VaultOverviewClient);
 
   private readonly _items = signal<readonly VaultOverview[]>([]);
+  private readonly _personalCount = signal(0);
   private readonly _loading = signal(false);
   private readonly _loadError = signal<string | null>(null);
   private readonly _search = signal('');
@@ -21,13 +22,15 @@ export class VaultOverviewStore {
   private readonly _showArchived = signal(true);
 
   readonly items = this._items.asReadonly();
+  /** How many personal vaults exist; they are private and never listed. */
+  readonly personalCount = this._personalCount.asReadonly();
   readonly loading = this._loading.asReadonly();
   readonly loadError = this._loadError.asReadonly();
   readonly search = this._search.asReadonly();
   readonly type = this._type.asReadonly();
   readonly showArchived = this._showArchived.asReadonly();
 
-  /** Totals over all vaults, whatever the filters. */
+  /** Totals over all listed vaults, whatever the filters. */
   readonly vaultCount = computed(() => this._items().length);
   readonly archivedCount = computed(() => this._items().filter((vault) => vault.archived).length);
   readonly secretCount = computed(() =>
@@ -54,7 +57,11 @@ export class VaultOverviewStore {
     this._loading.set(true);
     this._loadError.set(null);
     try {
-      this._items.set(await firstValueFrom(this.client.overview()));
+      const { vaults, personal } = await firstValueFrom(
+        forkJoin({ vaults: this.client.overview(), personal: this.client.personalVaultCount() }),
+      );
+      this._items.set(vaults);
+      this._personalCount.set(personal.count);
     } catch (error) {
       this._loadError.set(describe(error));
     } finally {
