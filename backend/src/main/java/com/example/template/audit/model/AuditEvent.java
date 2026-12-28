@@ -12,10 +12,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
-/**
- * An immutable audit record. Rows are inserted once and are never edited or removed by application
- * code. A database trigger provides the same guarantee against direct SQL updates and deletes.
- */
 @Entity
 @Table(name = "audit_events")
 @Getter
@@ -58,9 +54,6 @@ public class AuditEvent extends BaseEntity {
             @Nullable ResourceType targetType,
             @Nullable UUID targetId,
             @Nullable UUID projectId,
-            AuditAction action,
-            @Nullable ResourceType targetType,
-            @Nullable UUID targetId,
             @Nullable String ipAddress,
             @Nullable String userAgent,
             @Nullable String details) {
@@ -70,9 +63,6 @@ public class AuditEvent extends BaseEntity {
         this.targetType = targetType;
         this.targetId = targetId;
         this.projectId = projectId;
-        this.action = action;
-        this.targetType = targetType;
-        this.targetId = targetId;
         this.ipAddress = ipAddress;
         this.userAgent = userAgent;
         this.details = details;
